@@ -1,0 +1,1519 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Approval Console</title>
+  <style>
+    :root {
+      --panel: #ffffff;
+      --text: #1f2937;
+      --muted: #6b7280;
+      --primary: #0f766e;
+      --danger: #b91c1c;
+      --line: #e5e7eb;
+    }
+    body { margin: 0; font-family: "PingFang SC", "Noto Sans SC", "Helvetica Neue", sans-serif; background: linear-gradient(135deg, #edf4ff, #fef6ee); color: var(--text); }
+    .wrap { max-width: 1080px; margin: 0 auto; padding: 20px; }
+    .card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 16px; box-shadow: 0 6px 20px rgba(17, 24, 39, 0.06); }
+    .grid { display: grid; gap: 12px; }
+    .toolbar { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
+    .toolbar.tight { margin-bottom: 0; }
+    h1 { font-size: 22px; margin: 0 0 10px 0; }
+    .muted { color: var(--muted); font-size: 13px; }
+    input, textarea, button { font: inherit; }
+    input, textarea { border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; }
+    input { min-width: 180px; }
+    textarea { width: 100%; min-height: 58px; }
+    button { border: 0; border-radius: 10px; padding: 8px 12px; cursor: pointer; background: #111827; color: #fff; }
+    button.approve { background: var(--primary); }
+    button.reject { background: var(--danger); }
+    button.secondary { background: #374151; }
+    .list { display: grid; gap: 12px; }
+    .item { border: 1px solid var(--line); border-radius: 12px; padding: 12px; background: #fff; }
+    .meta { display: flex; gap: 10px; flex-wrap: wrap; font-size: 12px; color: var(--muted); margin-bottom: 8px; }
+    .reply { background: #f8fafc; border: 1px solid var(--line); border-radius: 10px; padding: 10px; margin-bottom: 8px; }
+    .actions { display: grid; gap: 8px; }
+    .row { display: flex; gap: 8px; flex-wrap: wrap; }
+
+    .roi-canvas-wrap {
+      border: 1px dashed var(--line);
+      border-radius: 12px;
+      padding: 10px;
+      background: #f8fafc;
+    }
+    canvas {
+      max-width: 100%;
+      border-radius: 8px;
+      background: #fff;
+      display: block;
+      cursor: crosshair;
+    }
+    .pill {
+      display: inline-block;
+      background: #ecfeff;
+      border: 1px solid #bae6fd;
+      color: #0f766e;
+      border-radius: 999px;
+      padding: 2px 8px;
+      font-size: 12px;
+    }
+    .deemphasized {
+      opacity: 0.58;
+      filter: grayscale(0.25);
+    }
+    .workflow-tip {
+      font-size: 12px;
+      color: #6b7280;
+      margin-top: 6px;
+    }
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.45);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 9999;
+      padding: 20px;
+    }
+    .modal {
+      width: min(680px, 100%);
+      background: #fff;
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      box-shadow: 0 16px 40px rgba(17, 24, 39, 0.25);
+      padding: 14px;
+    }
+    .modal h3 {
+      margin: 0 0 8px 0;
+      font-size: 18px;
+    }
+    .modal .section {
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      padding: 10px;
+      margin-top: 10px;
+      background: #f8fafc;
+    }
+    .tabs {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+    .tab-btn {
+      background: #334155;
+      color: #fff;
+      border: 0;
+      border-radius: 10px;
+      padding: 8px 12px;
+      cursor: pointer;
+    }
+    .tab-btn.active {
+      background: #0f766e;
+    }
+    .tab-panel {
+      display: none;
+      gap: 12px;
+    }
+    .tab-panel.active {
+      display: grid;
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="tabs">
+      <button class="tab-btn active" data-tab="workbench">审批工作台</button>
+      <button class="tab-btn" data-tab="model">模型配置</button>
+      <button class="tab-btn" data-tab="profile">查看档案</button>
+    </div>
+
+    <div id="tab-workbench" class="tab-panel active">
+    <div class="card">
+      <h1>审批工作台</h1>
+      <div class="toolbar">
+        <input id="profileId" placeholder="profile id（建议填姓名）" />
+        <input id="profileSelect" list="profileOptions" placeholder="选择已有 profile（可选）" />
+        <datalist id="profileOptions"></datalist>
+        <div class="muted" style="display:flex; align-items:center; gap:6px;">
+          <span>队列条数</span>
+          <input id="limit" type="number" min="1" max="200" value="20" style="width:84px;" title="最多显示多少条待审批" />
+          <span>条</span>
+        </div>
+        <button id="refreshBtn">刷新队列</button>
+      </div>
+      <div class="toolbar deemphasized">
+        <button id="buildProfileBtn" class="secondary">建档</button>
+      </div>
+      <div id="summary" class="muted">等待加载...（队列条数默认 20）</div>
+    </div>
+
+    <div class="card">
+      <div class="toolbar tight">
+        <span class="pill">OCR 区域框选</span>
+      </div>
+      <div class="muted" style="margin:8px 0 10px 0;">
+        先选择截图，然后在图片上拖拽鼠标框选 OCR 区域。无需手动输入坐标。
+      </div>
+      <div class="workflow-tip">一键流程：点击“开始投屏读取”后会自动识别、自动建草稿。只有识别有歧义时你再介入。</div>
+      <div class="toolbar">
+        <button id="startCaptureBtn" class="secondary">开始投屏读取</button>
+        <button id="stopCaptureBtn" class="secondary deemphasized" title="干预项">停止投屏读取</button>
+        <button id="generateDraftBtn" class="deemphasized" title="干预项">手动立即识别一次</button>
+        <button id="toggleRoiAdjustBtn" class="deemphasized" title="默认不需要">调整识别区域</button>
+      </div>
+      <div id="roiAdjustPanel" class="toolbar deemphasized" style="display:none;">
+        <input id="imageFile" class="deemphasized" type="file" accept="image/*" title="可选：离线测试" />
+        <button id="suggestRoiBtn" class="secondary deemphasized">重新AI建议ROI</button>
+        <button id="saveRoiBtn" class="deemphasized">保存当前ROI</button>
+        <button id="loadSavedRoiBtn" class="secondary deemphasized">读取已保存ROI</button>
+      </div>
+      <div class="toolbar deemphasized" style="display:none;">
+        <select id="ocrProvider" style="min-width:150px;">
+          <option value="glm_ocr">GLM-OCR/VLM</option>
+        </select>
+        <input id="autoIntervalSec" type="number" min="3" max="300" value="10" title="自动轮询间隔（秒）" />
+        <button id="startAutoBtn">开始定时识别</button>
+        <button id="stopAutoBtn" class="secondary">停止定时识别</button>
+      </div>
+      <div id="roiInfo" class="muted">ROI: 未选择</div>
+      <div id="draftInfo" class="muted" style="margin-top:6px;">草稿状态: 未生成</div>
+      <div id="autoStatus" class="muted" style="margin-top:4px;">自动状态: 未开启</div>
+      <textarea id="ocrText" placeholder="OCR 识别结果会显示在这里" style="margin-top:8px; min-height:260px;"></textarea>
+      <div class="roi-canvas-wrap" style="margin-top:10px;">
+        <canvas id="roiCanvas" width="960" height="540"></canvas>
+      </div>
+    </div>
+
+    <div id="list" class="list"></div>
+    </div>
+
+    <div id="tab-model" class="tab-panel">
+    <div class="card">
+      <div class="toolbar tight">
+        <span class="pill">模型配置</span>
+      </div>
+      <div id="llmInfo" class="muted" style="margin-top:8px;">模型状态加载中...</div>
+      <div class="toolbar" style="margin-top:8px;">
+        <button id="openSettingsBtn" class="secondary">打开智能配置中心</button>
+      </div>
+      <div class="muted">LLM、视觉OCR、知识库统一在同一页配置。</div>
+    </div>
+    </div>
+
+    <div id="tab-profile" class="tab-panel">
+    <div class="card">
+      <div class="toolbar tight">
+        <span class="pill">档案列表</span>
+      </div>
+      <div id="dossierList" class="muted" style="margin-top:8px; max-height:220px; overflow:auto;"></div>
+    </div>
+    <div class="card">
+      <div class="toolbar tight">
+        <span class="pill">当前档案详情</span>
+      </div>
+      <div id="profileDetail" class="muted" style="margin-top:8px;">未选择 profile</div>
+      <div class="toolbar tight" style="margin-top:10px;">
+        <span class="pill">破冰话术（可编辑）</span>
+      </div>
+      <div id="profileIcebreakers" class="muted" style="margin-top:8px;">暂无</div>
+      <div class="toolbar deemphasized" style="margin-top:8px;">
+        <button id="saveProfileIcebreakersBtn" class="secondary">保存话术修改</button>
+      </div>
+      <div class="toolbar tight" style="margin-top:10px;">
+        <span class="pill">最近聊天记录</span>
+      </div>
+      <div id="profileTurns" class="muted" style="margin-top:8px; max-height:260px; overflow:auto;"></div>
+    </div>
+    </div>
+  </div>
+  <div id="profileSwitchModal" class="modal-backdrop" role="dialog" aria-modal="true">
+    <div class="modal">
+      <h3>检测到可能切换聊天对象</h3>
+      <div id="switchHint" class="muted"></div>
+
+      <div class="section">
+        <div class="muted">1) 保持当前 profile</div>
+        <div class="toolbar" style="margin-top:8px;">
+          <button id="keepProfileBtn" class="secondary">保持当前</button>
+        </div>
+      </div>
+
+      <div class="section">
+        <div class="muted">2) 切换到 profile（可选已有或手动输入）</div>
+        <div class="toolbar" style="margin-top:8px;">
+          <input id="switchProfileInput" placeholder="输入要切换的 profile id" />
+          <button id="switchProfileBtn">切换到该 ID</button>
+        </div>
+        <div id="profileHint" class="muted"></div>
+      </div>
+
+      <div class="section">
+        <div class="muted">3) 新建 profile</div>
+        <div class="toolbar" style="margin-top:8px;">
+          <input id="newProfileInput" placeholder="输入新 profile id" />
+          <button id="newProfileBtn">新建并使用</button>
+        </div>
+      </div>
+
+      <div class="toolbar" style="justify-content:flex-end; margin-top:12px;">
+        <button id="cancelSwitchBtn" class="secondary">取消本次生成</button>
+      </div>
+    </div>
+  </div>
+  <div id="profileBuildModal" class="modal-backdrop" role="dialog" aria-modal="true">
+    <div class="modal">
+      <h3>新 Profile 建档</h3>
+      <div class="muted">可上传聊天截图/资料文本，系统将自动分析人物画像。</div>
+      <div class="toolbar" style="margin-top:8px;">
+        <input id="buildProfileId" placeholder="profile id" />
+        <input id="buildDisplayName" placeholder="显示名（可选）" />
+      </div>
+      <textarea id="buildSourceText" placeholder="粘贴对方资料、聊天片段、你已知信息（可选）"></textarea>
+      <div class="toolbar" style="margin-top:8px;">
+        <input id="buildImageFile" type="file" accept="image/*" multiple />
+        <button id="submitBuildBtn">保存并分析</button>
+        <button id="cancelBuildBtn" class="secondary">取消</button>
+      </div>
+      <div class="muted">支持一次上传多张图片；会自动OCR后合并到建档资料。</div>
+      <div id="buildIcebreakerBox" class="section" style="display:none;">
+        <div class="muted"><b>建档后破冰建议（可修改再保存）</b></div>
+        <div id="buildIcebreakers" class="muted" style="margin-top:8px;"></div>
+        <div class="toolbar deemphasized" style="margin-top:8px;">
+          <button id="saveBuildIcebreakersBtn" class="secondary">保存话术修改</button>
+        </div>
+      </div>
+      <div id="buildStatus" class="muted"></div>
+    </div>
+  </div>
+
+  <script>
+    const $ = (id) => document.getElementById(id);
+    const $$ = (sel) => Array.from(document.querySelectorAll(sel));
+
+    function switchTab(tab) {
+      $$(".tab-btn").forEach((b) => b.classList.toggle("active", b.dataset.tab === tab));
+      $$(".tab-panel").forEach((p) => p.classList.toggle("active", p.id === `tab-${tab}`));
+    }
+
+    const canvas = $("roiCanvas");
+    const ctx = canvas.getContext("2d");
+    let loadedImage = null;
+    let displayRect = null;
+    let isDragging = false;
+    let dragStart = null;
+    let scaleX = 1;
+    let scaleY = 1;
+    let imageDataUrl = null;
+    let uploadedImageBlob = null;
+    let resolveProfileDialog = null;
+    let liveStream = null;
+    let liveVideo = null;
+    let liveDrawTimer = null;
+    let autoTimer = null;
+    let autoInFlight = false;
+    let serverLLMConfig = null;
+    let serverVisionConfig = null;
+
+    function normalizeProfileId(v) {
+      return String(v || "").trim().toLowerCase().replace(/\s+/g, "");
+    }
+
+    function canonicalName(v) {
+      return String(v || "")
+        .toLowerCase()
+        .replace(/[^a-z0-9\u4e00-\u9fff]/g, "");
+    }
+
+    function getLLMConfigFromUI() {
+      if (!serverLLMConfig) {
+        return {
+          llm_enabled: false,
+          llm_provider: null,
+          llm_base_url: null,
+          llm_model: null,
+          llm_api_key: null,
+          llm_timeout: null,
+          llm_insecure_skip_verify: null,
+          llm_system_prompt: null,
+        };
+      }
+      return {
+        llm_enabled: !!serverLLMConfig.llm_enabled,
+        llm_provider: serverLLMConfig.llm_provider || null,
+        llm_base_url: serverLLMConfig.llm_base_url || null,
+        llm_model: serverLLMConfig.llm_model || null,
+        llm_api_key: null,
+        llm_timeout: Number(serverLLMConfig.llm_timeout || 30),
+        llm_insecure_skip_verify: !!serverLLMConfig.llm_insecure_skip_verify,
+        llm_system_prompt: serverLLMConfig.llm_system_prompt || null,
+      };
+    }
+
+    async function loadLLMConfigFromServer() {
+      const res = await fetch('/settings/llm');
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail || '加载LLM配置失败');
+      serverLLMConfig = data;
+    }
+
+    function refreshLLMInfo() {
+      if (!serverLLMConfig) {
+        $("llmInfo").textContent = "LLM: 未加载";
+        return;
+      }
+      if (!serverLLMConfig.llm_enabled) {
+        $("llmInfo").textContent = "LLM: 关闭（后端配置）";
+        return;
+      }
+      const keyState = serverLLMConfig.llm_api_key_present ? "已配置" : "未配置";
+      $("llmInfo").textContent = `LLM: 开启 provider=${serverLLMConfig.llm_provider || "(未填)"} model=${serverLLMConfig.llm_model || "(未填)"} base=${serverLLMConfig.llm_base_url || "默认"} key=${keyState}`;
+    }
+
+    function getVisionConfigFromUI() {
+      if (!serverVisionConfig) {
+        return {
+          ocr_provider: "glm_ocr",
+          vision_provider: null,
+          vision_base_url: null,
+          vision_model: null,
+          vision_api_key: null,
+          vision_timeout: 30,
+          vision_insecure_skip_verify: false,
+        };
+      }
+      return {
+        ocr_provider: serverVisionConfig.ocr_provider || "glm_ocr",
+        vision_provider: serverVisionConfig.vision_provider || null,
+        vision_base_url: serverVisionConfig.vision_base_url || null,
+        vision_model: serverVisionConfig.vision_model || null,
+        vision_api_key: null,
+        vision_timeout: Number(serverVisionConfig.vision_timeout || 30),
+        vision_insecure_skip_verify: !!serverVisionConfig.vision_insecure_skip_verify,
+      };
+    }
+
+    async function loadVisionConfigFromServer() {
+      const res = await fetch('/settings/vision');
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail || '加载视觉配置失败');
+      serverVisionConfig = data;
+    }
+
+    function refreshVisionInfo() {
+      if (!serverVisionConfig) return;
+      const keyState = serverVisionConfig.vision_api_key_present ? "已配置" : "未配置";
+      const llm = serverLLMConfig || {};
+      $("llmInfo").textContent =
+        `LLM=${llm.llm_model || "(未填)"} / ${llm.llm_provider || "(未填)"}，` +
+        `Vision=${serverVisionConfig.vision_model || "(未填)"} / ${serverVisionConfig.vision_provider || "(未填)"}，` +
+        `VisionKey=${keyState}`;
+    }
+
+    function hasLiveVideo() {
+      return !!(liveVideo && liveVideo.videoWidth > 0 && liveVideo.videoHeight > 0);
+    }
+
+    async function getCurrentImageBlob() {
+      if (hasLiveVideo()) {
+        const frame = document.createElement("canvas");
+        frame.width = liveVideo.videoWidth;
+        frame.height = liveVideo.videoHeight;
+        const fctx = frame.getContext("2d");
+        fctx.drawImage(liveVideo, 0, 0, frame.width, frame.height);
+        return await new Promise((resolve) => frame.toBlob(resolve, "image/png"));
+      }
+      return uploadedImageBlob;
+    }
+
+    function getProfileIdRequired() {
+      const v = $("profileId").value.trim();
+      if (!v) throw new Error("请先填写 profile id");
+      return v;
+    }
+
+    function getProfileIdOptional() {
+      return $("profileId").value.trim();
+    }
+
+    async function fetchQueue() {
+      const profile = $("profileId").value.trim();
+      if (!profile) {
+        return { scope: "NONE", pending_count: 0, items: [] };
+      }
+      const limit = Number($("limit").value || 20);
+      const qs = new URLSearchParams();
+      qs.set("limit", String(limit));
+      qs.set("profile_id", profile);
+      const res = await fetch(`/approvals?${qs.toString()}`);
+      if (!res.ok) throw new Error(`queue fetch failed: ${res.status}`);
+      return res.json();
+    }
+
+    function syncProfileInputFromSelect() {
+      const v = $("profileSelect").value.trim();
+      if (!v) return;
+      const prev = getProfileIdOptional();
+      $("profileId").value = v;
+      if (normalizeProfileId(prev) !== normalizeProfileId(v)) {
+        $("ocrText").value = "";
+        $("draftInfo").textContent = "草稿状态: 已切换 profile，等待新识别";
+      }
+    }
+
+    function applyResolvedProfile(profileId, previousProfileId) {
+      const next = String(profileId || "").trim();
+      if (!next) return;
+      const prev = String(previousProfileId || "").trim();
+      $("profileId").value = next;
+      $("profileSelect").value = next;
+      $("buildProfileId").value = next;
+      if (normalizeProfileId(prev) !== normalizeProfileId(next)) {
+        $("ocrText").value = "";
+        $("draftInfo").textContent = `草稿状态: profile 已切换到 ${next}，准备重新识别...`;
+      }
+      loadProfileDetail().catch(() => {});
+    }
+
+    function renderIcebreakers(containerId, items) {
+      const box = $(containerId);
+      if (!box) return;
+      const list = Array.isArray(items) ? items : [];
+      if (!list.length) {
+        box.textContent = "暂无破冰话术";
+        return;
+      }
+      box.innerHTML = list.slice(0, 12).map((it, idx) => {
+        const draft = String(it.draft || "").replace(/</g, "&lt;");
+        const reason = String(it.reason || "").replace(/</g, "&lt;");
+        return `<div class="section" style="margin:6px 0;">
+          <div class="toolbar tight" style="justify-content:space-between;">
+            <label class="muted" style="display:flex;align-items:center;gap:6px;">
+              <input type="radio" name="${containerId}-picked" data-icebreaker-pick="1" data-idx="${idx}" ${idx === 0 ? "checked" : ""} />
+              <span>话术 ${idx + 1}（选择后可作为首句）</span>
+            </label>
+            <button class="secondary deemphasized" data-regen-icebreaker="1" data-container="${containerId}" data-idx="${idx}">重新生成</button>
+          </div>
+          <textarea data-icebreaker-draft="1" data-idx="${idx}" style="min-height:66px;">${draft}</textarea>
+          <div class="muted" style="margin-top:4px;">推荐理由：${reason || "-"}</div>
+          <input data-icebreaker-reason="1" data-idx="${idx}" value="${reason}" placeholder="可修改推荐理由（可选）" />
+        </div>`;
+      }).join("");
+    }
+
+    function collectIcebreakersFromContainer(containerId) {
+      const box = $(containerId);
+      if (!box) return [];
+      const drafts = Array.from(box.querySelectorAll("[data-icebreaker-draft]"));
+      const reasons = Array.from(box.querySelectorAll("[data-icebreaker-reason]"));
+      const result = [];
+      drafts.forEach((d, idx) => {
+        const draft = String(d.value || "").trim();
+        const reasonInput = reasons[idx];
+        const reason = String((reasonInput && reasonInput.value) || "").trim();
+        if (!draft) return;
+        result.push({ draft, reason });
+      });
+      return result;
+    }
+
+    async function saveIcebreakers(profileId, items, selectedIndex = 0) {
+      const payload = {
+        profile_id: profileId,
+        items: items,
+        selected_index: Number.isFinite(selectedIndex) ? selectedIndex : 0,
+      };
+      const res = await fetch("/profiles/dossier/icebreakers", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail || "保存话术失败");
+      return data;
+    }
+
+    function getSelectedIcebreakerIndex(containerId) {
+      const selected = document.querySelector(`input[name=\"${containerId}-picked\"]:checked`);
+      if (!selected) return 0;
+      const idx = Number(selected.getAttribute("data-idx") || 0);
+      return Number.isFinite(idx) ? idx : 0;
+    }
+
+    async function regenerateIcebreaker(containerId, index) {
+      const profileId = containerId === "buildIcebreakers"
+        ? String($("buildProfileId").value || "").trim()
+        : getProfileIdOptional();
+      if (!profileId) throw new Error("缺少 profile id");
+      const items = collectIcebreakersFromContainer(containerId);
+      const selectedIndexBefore = getSelectedIcebreakerIndex(containerId);
+      const payload = {
+        profile_id: profileId,
+        index: Number(index),
+        items: items,
+      };
+      const res = await fetch("/profiles/dossier/icebreakers/regenerate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail || "重新生成失败");
+      const nextItems = Array.isArray(data.icebreakers) ? data.icebreakers : [];
+      renderIcebreakers(containerId, nextItems);
+      const keepIdx = Math.max(0, Math.min(selectedIndexBefore, nextItems.length - 1));
+      const pick = document.querySelector(`input[name=\"${containerId}-picked\"][data-idx=\"${keepIdx}\"]`);
+      if (pick) pick.checked = true;
+    }
+
+    async function loadProfileDetail() {
+      const detailEl = $("profileDetail");
+      const turnsEl = $("profileTurns");
+      if (!detailEl || !turnsEl) return;
+      const profileId = getProfileIdOptional();
+      if (!profileId) {
+        detailEl.textContent = "未选择 profile";
+        turnsEl.textContent = "";
+        renderIcebreakers("profileIcebreakers", []);
+        return;
+      }
+      const res = await fetch(`/profiles/${encodeURIComponent(profileId)}/detail?limit=40`);
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail || "加载档案失败");
+      const dossier = data.dossier;
+      if (!dossier) {
+        detailEl.textContent = `${profileId}（未建档）`;
+        renderIcebreakers("profileIcebreakers", []);
+      } else {
+        const analysis = String(dossier.analysis_text || "").trim();
+        const status = String(dossier.status || "building");
+        const opener = String(dossier.opener_text || "").trim();
+        detailEl.innerHTML = `<strong>${dossier.display_name || profileId}</strong> <span style="color:#64748b;">(${profileId}) · status=${status}</span><br/>${analysis ? analysis.replace(/\n/g, "<br/>") : "暂无分析"}${opener ? `<br/><br/><b>当前首句:</b> ${opener.replace(/</g, "&lt;")}` : ""}`;
+        const icebreakers = Array.isArray(dossier.icebreakers) ? dossier.icebreakers : [];
+        renderIcebreakers("profileIcebreakers", icebreakers);
+        if (opener) {
+          const draftNodes = Array.from(document.querySelectorAll("#profileIcebreakers [data-icebreaker-draft]"));
+          const idx = draftNodes.findIndex((n) => String(n.value || "").trim() === opener);
+          if (idx >= 0) {
+            const pick = document.querySelector(`#profileIcebreakers input[name="profileIcebreakers-picked"][data-idx="${idx}"]`);
+            if (pick) pick.checked = true;
+          }
+        }
+      }
+      const turns = Array.isArray(data.recent_turns) ? data.recent_turns : [];
+      if (!turns.length) {
+        turnsEl.textContent = "暂无聊天记录";
+        return;
+      }
+      turnsEl.innerHTML = turns.slice(0, 25).map((t) => (
+        `<div style="border-top:1px solid #e5e7eb; padding:6px 0;">
+          <div style="font-size:12px;color:#6b7280;">${t.timestamp || ""} · ${t.approval_status || "pending"} · ${t.generation_source || "rule"}</div>
+          <div><b>对话:</b> ${(t.incoming_text || "").replace(/</g, "&lt;")}</div>
+          <div><b>AI建议:</b> ${(t.suggested_reply || "").replace(/</g, "&lt;")}</div>
+          <div><b>最终发送:</b> ${(t.approved_reply || "").replace(/</g, "&lt;") || "-"}</div>
+        </div>`
+      )).join("");
+    }
+
+    async function loadDossierList() {
+      const listEl = $("dossierList");
+      if (!listEl) return;
+      const res = await fetch("/profiles/dossiers?limit=200");
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail || "加载档案列表失败");
+      const items = Array.isArray(data.items) ? data.items : [];
+      if (!items.length) {
+        listEl.textContent = "暂无建档记录";
+        return;
+      }
+      listEl.innerHTML = items.slice(0, 80).map((x) => (
+        `<div data-profile-id="${x.profile_id}" style="border-top:1px solid #e5e7eb; padding:6px 0; cursor:pointer;">
+          <div><b>${(x.display_name || x.profile_id).replace(/</g, "&lt;")}</b> <span style="color:#64748b;">(${x.profile_id}) · ${x.status || "building"}</span></div>
+          <div style="font-size:12px;color:#64748b;">${(x.analysis_preview || "").replace(/</g, "&lt;")}</div>
+        </div>`
+      )).join("");
+      listEl.querySelectorAll("[data-profile-id]").forEach((el) => {
+        el.addEventListener("click", () => {
+          const pid = String(el.getAttribute("data-profile-id") || "").trim();
+          if (!pid) return;
+          applyResolvedProfile(pid, getProfileIdOptional());
+          loadProfileDetail().catch(() => {});
+        });
+      });
+    }
+
+    function openBuildProfileModal(profileIdHint = "") {
+      const currentId = String(profileIdHint || getProfileIdOptional() || "").trim();
+      $("buildProfileId").value = currentId;
+      $("buildDisplayName").value = currentId;
+      $("buildSourceText").value = "";
+      $("buildImageFile").value = "";
+      $("buildIcebreakers").innerHTML = "";
+      $("buildIcebreakerBox").style.display = "none";
+      $("buildStatus").textContent = "";
+      $("profileBuildModal").style.display = "flex";
+    }
+
+    function closeBuildProfileModal() {
+      $("profileBuildModal").style.display = "none";
+    }
+
+    async function submitBuildProfile() {
+      const profileId = String($("buildProfileId").value || "").trim();
+      if (!profileId) throw new Error("profile id 不能为空");
+      const displayName = String($("buildDisplayName").value || "").trim();
+      const sourceText = String($("buildSourceText").value || "").trim();
+      const files = $("buildImageFile").files ? Array.from($("buildImageFile").files) : [];
+      const form = new FormData();
+      form.append("profile_id", profileId);
+      if (displayName) form.append("display_name", displayName);
+      if (sourceText) form.append("source_text", sourceText);
+      files.forEach((file) => form.append("images", file, file.name || "profile.png"));
+      const res = await fetch("/profiles/dossier/upload", { method: "POST", body: form });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail || "建档失败");
+      applyResolvedProfile(profileId, getProfileIdOptional());
+      const icebreakers = Array.isArray(data.icebreakers) ? data.icebreakers : [];
+      renderIcebreakers("buildIcebreakers", icebreakers);
+      $("buildIcebreakerBox").style.display = icebreakers.length ? "block" : "none";
+      await refreshProfileOptions();
+      await loadProfileDetail();
+      return data;
+    }
+
+    async function ensureProfileReadyForChat(profileId, interactive = true) {
+      const pid = String(profileId || "").trim();
+      if (!pid) throw new Error("请先选择或新建 profile");
+      const res = await fetch(`/profiles/${encodeURIComponent(pid)}/detail`);
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail || "读取档案状态失败");
+      const status = String((data.dossier && data.dossier.status) || "building");
+      if (status !== "ready") {
+        if (interactive) openBuildProfileModal(pid);
+        throw new Error(`profile=${pid} 尚未完成建档（status=${status}）`);
+      }
+      return true;
+    }
+
+    function findBestProfileMatch(inferred, profiles) {
+      const cInfer = canonicalName(inferred);
+      if (!cInfer) return null;
+      let best = null;
+      let bestScore = 0;
+      for (const item of profiles) {
+        const id = String(item.profile_id || "").trim();
+        const name = String(item.display_name || id).trim();
+        const c1 = canonicalName(id);
+        const c2 = canonicalName(name);
+        let score = 0;
+        if (cInfer && (cInfer === c1 || cInfer === c2)) score = 100;
+        else if (cInfer && (c1.includes(cInfer) || cInfer.includes(c1) || c2.includes(cInfer) || cInfer.includes(c2))) score = 70;
+        if (score > bestScore) {
+          bestScore = score;
+          best = id;
+        }
+      }
+      return best;
+    }
+
+    async function fetchProfiles(limit = 50) {
+      const res = await fetch(`/profiles?limit=${encodeURIComponent(String(limit))}`);
+      if (!res.ok) throw new Error(`profiles fetch failed: ${res.status}`);
+      const data = await res.json();
+      return Array.isArray(data.items) ? data.items : [];
+    }
+
+    async function refreshProfileOptions() {
+      const items = await fetchProfiles(200);
+      const datalist = $("profileOptions");
+      datalist.innerHTML = "";
+      for (const item of items) {
+        const option = document.createElement("option");
+        option.value = item.profile_id;
+        datalist.appendChild(option);
+      }
+    }
+
+    async function runOCRPreviewPayload(imageBlob, roi, visionConfig) {
+      const form = new FormData();
+      form.append("image", imageBlob, "screen.png");
+      form.append("ocr_provider", visionConfig.ocr_provider || "glm_ocr");
+      if (visionConfig.vision_provider) form.append("vision_provider", visionConfig.vision_provider);
+      if (visionConfig.vision_base_url) form.append("vision_base_url", visionConfig.vision_base_url);
+      if (visionConfig.vision_model) form.append("vision_model", visionConfig.vision_model);
+      if (visionConfig.vision_api_key) form.append("vision_api_key", visionConfig.vision_api_key);
+      if (visionConfig.vision_timeout) form.append("vision_timeout", String(visionConfig.vision_timeout));
+      form.append("vision_insecure_skip_verify", String(!!visionConfig.vision_insecure_skip_verify));
+      if (roi) {
+        form.append("roi_x", String(roi.x));
+        form.append("roi_y", String(roi.y));
+        form.append("roi_w", String(roi.w));
+        form.append("roi_h", String(roi.h));
+      }
+      let res = await fetch("/run/ocr-preview-file", {
+        method: "POST",
+        body: form,
+      });
+      if (res.status === 404 || res.status === 405) {
+        const dataUrl = await blobToDataUrl(imageBlob);
+        const payload = { image_base64: dataUrl, ...visionConfig };
+        if (roi) payload.roi = roi;
+        res = await fetch("/run/ocr-preview", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+      }
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail || "OCR 预读失败");
+      return data;
+    }
+
+    async function blobToDataUrl(blob) {
+      return await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result || ""));
+        reader.onerror = () => reject(new Error("blob->dataurl 失败"));
+        reader.readAsDataURL(blob);
+      });
+    }
+
+    function getCurrentImageSize() {
+      if (hasLiveVideo()) return { width: liveVideo.videoWidth, height: liveVideo.videoHeight };
+      if (loadedImage) return { width: loadedImage.width, height: loadedImage.height };
+      return null;
+    }
+
+    function clampRoiToImage(roi) {
+      const sz = getCurrentImageSize();
+      if (!sz) return roi;
+      const x = Math.max(0, Math.min(sz.width - 1, Number(roi.x || 0)));
+      const y = Math.max(0, Math.min(sz.height - 1, Number(roi.y || 0)));
+      const w = Math.max(1, Math.min(sz.width - x, Number(roi.w || sz.width)));
+      const h = Math.max(1, Math.min(sz.height - y, Number(roi.h || sz.height)));
+      return { x: Math.round(x), y: Math.round(y), w: Math.round(w), h: Math.round(h) };
+    }
+
+    function heuristicChatROI() {
+      const sz = getCurrentImageSize();
+      if (!sz) return null;
+      return {
+        x: Math.round(sz.width * 0.33),
+        y: Math.round(sz.height * 0.08),
+        w: Math.round(sz.width * 0.64),
+        h: Math.round(sz.height * 0.84),
+      };
+    }
+
+    async function suggestROIWithVision() {
+      const currentImage = await getCurrentImageBlob();
+      if (!currentImage) throw new Error("请先上传截图，或开启投屏读取");
+      const visionConfig = getVisionConfigFromUI();
+      const form = new FormData();
+      form.append("image", currentImage, "screen.png");
+      if (visionConfig.vision_provider) form.append("vision_provider", visionConfig.vision_provider);
+      if (visionConfig.vision_base_url) form.append("vision_base_url", visionConfig.vision_base_url);
+      if (visionConfig.vision_model) form.append("vision_model", visionConfig.vision_model);
+      if (visionConfig.vision_api_key) form.append("vision_api_key", visionConfig.vision_api_key);
+      if (visionConfig.vision_timeout) form.append("vision_timeout", String(visionConfig.vision_timeout));
+      form.append("vision_insecure_skip_verify", String(!!visionConfig.vision_insecure_skip_verify));
+      let res = await fetch("/vision/roi-suggest-file", { method: "POST", body: form });
+      if (res.status === 404 || res.status === 405) {
+        const dataUrl = await blobToDataUrl(currentImage);
+        res = await fetch("/vision/roi-suggest", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ image_base64: dataUrl, ...visionConfig }),
+        });
+      }
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail || "AI建议ROI失败");
+      const roi = clampRoiToImage(data.roi);
+      displayRect = toDisplayRect(roi);
+      drawCanvas();
+      updateROIInfo();
+      return roi;
+    }
+
+    async function ensureRoiReady() {
+      if ((loadedImage || hasLiveVideo()) && displayRect) return toImageROI(displayRect);
+      try {
+        await suggestROIWithVision();
+        if (displayRect) return toImageROI(displayRect);
+      } catch (_) {
+        const fallback = heuristicChatROI();
+        if (fallback) {
+          const clamped = clampRoiToImage(fallback);
+          displayRect = toDisplayRect(clamped);
+          drawCanvas();
+          updateROIInfo();
+          return clamped;
+        }
+      }
+      return null;
+    }
+
+    async function openProfileResolveDialog({ currentProfileId, inferred, inferredId, inferredName }) {
+      const modal = $("profileSwitchModal");
+      const switchHint = $("switchHint");
+      const profileHint = $("profileHint");
+      const switchInput = $("switchProfileInput");
+      const newInput = $("newProfileInput");
+      const keepBtn = $("keepProfileBtn");
+      const switchBtn = $("switchProfileBtn");
+      const newBtn = $("newProfileBtn");
+      const cancelBtn = $("cancelSwitchBtn");
+      const list = await fetchProfiles(100);
+      const hint = list.slice(0, 20).map((x) => x.profile_id).join(", ");
+      profileHint.textContent = hint ? `已有 profile：${hint}` : "已有 profile：暂无";
+      switchHint.textContent = `当前 profile: ${currentProfileId}；OCR 推测: ${inferred}`;
+      switchInput.value = inferredId || inferredName || currentProfileId;
+      newInput.value = inferredName || inferredId || "";
+
+      return await new Promise((resolve, reject) => {
+        const cleanup = () => {
+          modal.style.display = "none";
+          keepBtn.onclick = null;
+          switchBtn.onclick = null;
+          newBtn.onclick = null;
+          cancelBtn.onclick = null;
+          resolveProfileDialog = null;
+        };
+        resolveProfileDialog = { cleanup };
+        modal.style.display = "flex";
+
+        keepBtn.onclick = () => {
+          cleanup();
+          resolve(currentProfileId);
+        };
+        switchBtn.onclick = () => {
+          const v = String(switchInput.value || "").trim();
+          if (!v) return alert("切换 ID 不能为空");
+          applyResolvedProfile(v, currentProfileId);
+          cleanup();
+          resolve(v);
+        };
+        newBtn.onclick = () => {
+          const v = String(newInput.value || "").trim();
+          if (!v) return alert("新建 ID 不能为空");
+          applyResolvedProfile(v, currentProfileId);
+          cleanup();
+          openBuildProfileModal(v);
+          resolve(v);
+        };
+        cancelBtn.onclick = () => {
+          cleanup();
+          reject(new Error("已取消本次生成"));
+        };
+      });
+    }
+
+    async function resolveProfileWithUser(currentProfileId, ocrPreview, interactive = true) {
+      const inferredName = String(ocrPreview.inferred_contact_name || "").trim();
+      const inferredId = String(ocrPreview.inferred_contact_id || "").trim();
+      const inferred = inferredName || inferredId;
+      const profiles = await fetchProfiles(300);
+      const matched = inferred ? findBestProfileMatch(inferred, profiles) : null;
+
+      if (!currentProfileId) {
+        if (matched) {
+          applyResolvedProfile(matched, currentProfileId);
+          return matched;
+        }
+        if (inferred) {
+          const create = window.confirm(`未找到匹配档案，是否新建 profile：${inferred}？`);
+          if (!create) throw new Error("未创建新profile，已取消");
+          applyResolvedProfile(inferred, currentProfileId);
+          if (interactive) openBuildProfileModal(inferred);
+          return inferred;
+        }
+        throw new Error("未识别到联系人，且当前无profile");
+      }
+
+      if (!inferred) return currentProfileId;
+      const same = canonicalName(currentProfileId) === canonicalName(inferred) || canonicalName(currentProfileId) === canonicalName(inferredId);
+      if (same) return currentProfileId;
+
+      if (matched) {
+        applyResolvedProfile(matched, currentProfileId);
+        return matched;
+      }
+
+      if (!interactive) {
+        throw new Error(`疑似新profile：${inferred}，自动模式已暂停`);
+      }
+      const create = window.confirm(`检测到新聊天对象：${inferred}\n是否新建 profile 并切换？`);
+      if (create) {
+        applyResolvedProfile(inferred, currentProfileId);
+        openBuildProfileModal(inferred);
+        return inferred;
+      }
+      return currentProfileId;
+    }
+
+    function renderItem(item) {
+      const el = document.createElement("div");
+      el.className = "item";
+      el.innerHTML = `
+        <div class="meta">
+          <span>turn_id: ${item.turn_id}</span>
+          <span>profile: ${item.profile_id}</span>
+          <span>strategy: ${item.strategy_tag || "(empty)"}</span>
+          <span>source: ${item.generation_source}</span>
+          <span>time: ${item.created_at}</span>
+        </div>
+        <div class="reply">${item.suggested_reply}</div>
+        <div class="actions">
+          <textarea placeholder="输入最终审批回复（可修改）">${item.suggested_reply}</textarea>
+          <div class="row">
+            <button class="approve">Approve & Learn</button>
+            <button class="reject">Reject</button>
+          </div>
+          <div class="muted"></div>
+        </div>
+      `;
+
+      const textarea = el.querySelector("textarea");
+      const approveBtn = el.querySelector("button.approve");
+      const rejectBtn = el.querySelector("button.reject");
+      const status = el.querySelector(".muted:last-child");
+
+      approveBtn.addEventListener("click", async () => {
+        try {
+          const payload = { profile_id: item.profile_id, final_reply: textarea.value.trim() };
+          const res = await fetch(`/approvals/${item.turn_id}/approve`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload),
+          });
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.detail || "approve failed");
+          status.textContent = `approved: sample_count=${data.sample_count}`;
+          await refresh();
+        } catch (err) {
+          status.textContent = `error: ${err.message}`;
+        }
+      });
+
+      rejectBtn.addEventListener("click", async () => {
+        try {
+          const payload = { profile_id: item.profile_id };
+          const res = await fetch(`/approvals/${item.turn_id}/reject-regenerate`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload),
+          });
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.detail || "reject/regenerate failed");
+          status.textContent = `已拒绝并重生 turn_id=${data.new_turn_id || "-"}`;
+          await refresh();
+          await loadProfileDetail();
+        } catch (err) {
+          status.textContent = `error: ${err.message}`;
+        }
+      });
+
+      return el;
+    }
+
+    async function refresh() {
+      const summary = $("summary");
+      const list = $("list");
+      summary.textContent = "加载中...";
+      list.innerHTML = "";
+      try {
+        await refreshProfileOptions();
+        const selected = getProfileIdOptional();
+        if (!selected) {
+          summary.textContent = "请选择一个已完成建档的 profile，再查看待审批回复";
+          await loadDossierList();
+          await loadProfileDetail();
+          return;
+        }
+        const data = await fetchQueue();
+        const scope = data.scope === "ALL" ? "全部" : data.scope;
+        summary.textContent = `当前队列: ${scope}，待审批 ${data.pending_count} 条（limit=${$("limit").value}）`;
+        if (!data.items.length) {
+          const empty = document.createElement("div");
+          empty.className = "card muted";
+          empty.textContent = "暂无待审批项";
+          list.appendChild(empty);
+          return;
+        }
+        for (const item of data.items) list.appendChild(renderItem(item));
+        await loadProfileDetail();
+        await loadDossierList();
+      } catch (err) {
+        summary.textContent = `加载失败: ${err.message}`;
+      }
+    }
+
+    function drawCanvas() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      if (hasLiveVideo()) {
+        scaleX = liveVideo.videoWidth / canvas.width;
+        scaleY = liveVideo.videoHeight / canvas.height;
+        ctx.drawImage(liveVideo, 0, 0, canvas.width, canvas.height);
+      } else if (loadedImage) {
+        scaleX = loadedImage.width / canvas.width;
+        scaleY = loadedImage.height / canvas.height;
+        ctx.drawImage(loadedImage, 0, 0, canvas.width, canvas.height);
+      } else {
+        ctx.fillStyle = "#9ca3af";
+        ctx.font = "14px sans-serif";
+        ctx.fillText("请先选择一张截图", 20, 30);
+        return;
+      }
+
+      if (displayRect) {
+        const { x, y, w, h } = displayRect;
+        ctx.strokeStyle = "#0f766e";
+        ctx.lineWidth = 2;
+        ctx.strokeRect(x, y, w, h);
+        ctx.fillStyle = "rgba(15,118,110,0.12)";
+        ctx.fillRect(x, y, w, h);
+      }
+    }
+
+    function updateROIInfo() {
+      if (!displayRect || (!loadedImage && !hasLiveVideo())) {
+        $("roiInfo").textContent = "ROI: 未选择";
+        return;
+      }
+      const roi = toImageROI(displayRect);
+      $("roiInfo").textContent = `ROI: ${roi.x},${roi.y},${roi.w},${roi.h}`;
+    }
+
+    function toCanvasPoint(evt) {
+      const rect = canvas.getBoundingClientRect();
+      const x = (evt.clientX - rect.left) * (canvas.width / rect.width);
+      const y = (evt.clientY - rect.top) * (canvas.height / rect.height);
+      return { x: Math.max(0, Math.min(canvas.width, x)), y: Math.max(0, Math.min(canvas.height, y)) };
+    }
+
+    function normalizeRect(a, b) {
+      const x1 = Math.min(a.x, b.x);
+      const y1 = Math.min(a.y, b.y);
+      const x2 = Math.max(a.x, b.x);
+      const y2 = Math.max(a.y, b.y);
+      return { x: Math.round(x1), y: Math.round(y1), w: Math.max(1, Math.round(x2 - x1)), h: Math.max(1, Math.round(y2 - y1)) };
+    }
+
+    function toImageROI(rect) {
+      return {
+        x: Math.round(rect.x * scaleX),
+        y: Math.round(rect.y * scaleY),
+        w: Math.max(1, Math.round(rect.w * scaleX)),
+        h: Math.max(1, Math.round(rect.h * scaleY)),
+      };
+    }
+
+    function toDisplayRect(roi) {
+      return {
+        x: Math.round(roi.x / scaleX),
+        y: Math.round(roi.y / scaleY),
+        w: Math.max(1, Math.round(roi.w / scaleX)),
+        h: Math.max(1, Math.round(roi.h / scaleY)),
+      };
+    }
+
+    canvas.addEventListener("mousedown", (evt) => {
+      if (!loadedImage && !hasLiveVideo()) return;
+      isDragging = true;
+      dragStart = toCanvasPoint(evt);
+      displayRect = { x: dragStart.x, y: dragStart.y, w: 1, h: 1 };
+      drawCanvas();
+      updateROIInfo();
+    });
+
+    canvas.addEventListener("mousemove", (evt) => {
+      if (!isDragging || !dragStart) return;
+      const p = toCanvasPoint(evt);
+      displayRect = normalizeRect(dragStart, p);
+      drawCanvas();
+      updateROIInfo();
+    });
+
+    window.addEventListener("mouseup", () => {
+      if (!isDragging) return;
+      isDragging = false;
+      drawCanvas();
+      updateROIInfo();
+    });
+
+    $("imageFile").addEventListener("change", (evt) => {
+      const file = evt.target.files && evt.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        imageDataUrl = String(reader.result || "");
+        const img = new Image();
+        img.onload = () => {
+          stopCaptureInternal();
+          loadedImage = img;
+          scaleX = img.width / canvas.width;
+          scaleY = img.height / canvas.height;
+          displayRect = null;
+          drawCanvas();
+          updateROIInfo();
+        };
+        img.src = String(reader.result);
+      };
+      reader.readAsDataURL(file);
+      uploadedImageBlob = file;
+    });
+
+    async function generateDraftOnce({ interactive }) {
+      const draftInfo = $("draftInfo");
+      const ocrText = $("ocrText");
+      const currentProfileId = getProfileIdOptional();
+      if (currentProfileId) {
+        await ensureProfileReadyForChat(currentProfileId, interactive);
+      }
+      const currentImage = await getCurrentImageBlob();
+      if (!currentImage) throw new Error("请先上传截图，或开启投屏读取");
+      try {
+        const roi = await ensureRoiReady();
+        const visionConfig = getVisionConfigFromUI();
+        draftInfo.textContent = "草稿状态: OCR 预读中...";
+        const ocrPreview = await runOCRPreviewPayload(currentImage, roi, visionConfig);
+        const ocr = String(ocrPreview.ocr_text || "").trim();
+        ocrText.value = ocr || "(OCR 结果为空)";
+        const profileId = await resolveProfileWithUser(currentProfileId, ocrPreview, interactive);
+        await ensureProfileReadyForChat(profileId, interactive);
+
+        draftInfo.textContent = "草稿状态: 生成中...";
+        const form = new FormData();
+        form.append("profile_id", profileId);
+        form.append("image", currentImage, "screen.png");
+        form.append("ocr_provider", visionConfig.ocr_provider || "paddle");
+        if (visionConfig.vision_provider) form.append("vision_provider", visionConfig.vision_provider);
+        if (visionConfig.vision_base_url) form.append("vision_base_url", visionConfig.vision_base_url);
+        if (visionConfig.vision_model) form.append("vision_model", visionConfig.vision_model);
+        if (visionConfig.vision_api_key) form.append("vision_api_key", visionConfig.vision_api_key);
+        if (visionConfig.vision_timeout) form.append("vision_timeout", String(visionConfig.vision_timeout));
+        form.append("vision_insecure_skip_verify", String(!!visionConfig.vision_insecure_skip_verify));
+        if (roi) {
+          form.append("roi_x", String(roi.x));
+          form.append("roi_y", String(roi.y));
+          form.append("roi_w", String(roi.w));
+          form.append("roi_h", String(roi.h));
+        }
+        let res = await fetch("/run/reply-preview-file", {
+          method: "POST",
+          body: form,
+        });
+        if (res.status === 404 || res.status === 405) {
+          const dataUrl = await blobToDataUrl(currentImage);
+          const payload = {
+            profile_id: profileId,
+            image_base64: dataUrl,
+            ...visionConfig,
+          };
+          if (roi) payload.roi = roi;
+          res = await fetch("/run/reply-preview", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload),
+          });
+        }
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "生成失败");
+        if (data.skipped) {
+          draftInfo.textContent = "草稿状态: 跳过（与上次识别文本一致，未生成新回复）";
+          await refresh();
+          return false;
+        }
+        const reply = (data.reply_result && data.reply_result.reply) || "";
+        const source = (data.reply_result && data.reply_result.generation_source) || "rule";
+        const turnId = data.pending_turn_id;
+        const ocrFinal = String(data.ocr_text || "").trim();
+        if (ocrFinal) ocrText.value = ocrFinal;
+        draftInfo.textContent = `草稿状态: 已生成 turn_id=${turnId || "-"}，source=${source}，回复：${reply || "(空)"}`;
+        await refresh();
+        return true;
+      } catch (err) {
+        draftInfo.textContent = `草稿状态: 失败 - ${err.message}`;
+        return false;
+      }
+    }
+
+    $("generateDraftBtn").addEventListener("click", async () => {
+      await generateDraftOnce({ interactive: true });
+    });
+
+    $("suggestRoiBtn").addEventListener("click", async () => {
+      try {
+        const roi = await suggestROIWithVision();
+        $("draftInfo").textContent = `草稿状态: AI建议ROI完成 ${roi.x},${roi.y},${roi.w},${roi.h}`;
+      } catch (err) {
+        const fallback = heuristicChatROI();
+        if (fallback) {
+          const clamped = clampRoiToImage(fallback);
+          displayRect = toDisplayRect(clamped);
+          drawCanvas();
+          updateROIInfo();
+          $("draftInfo").textContent = `草稿状态: AI建议ROI失败，已用兜底ROI ${clamped.x},${clamped.y},${clamped.w},${clamped.h}`;
+        } else {
+          $("draftInfo").textContent = `草稿状态: AI建议ROI失败 - ${err.message}`;
+        }
+      }
+    });
+
+    $("loadSavedRoiBtn").addEventListener("click", async () => {
+      try {
+        const profileId = getProfileIdRequired();
+        const res = await fetch(`/settings/roi?profile_id=${encodeURIComponent(profileId)}`);
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "load roi failed");
+        if (!data.roi) {
+          alert("该 profile 暂无保存 ROI");
+          return;
+        }
+        if (!loadedImage && !hasLiveVideo()) {
+          alert("请先选择截图或开启投屏，再加载 ROI 预览");
+          return;
+        }
+        displayRect = toDisplayRect(data.roi);
+        drawCanvas();
+        updateROIInfo();
+      } catch (err) {
+        alert(String(err.message || err));
+      }
+    });
+
+    $("saveRoiBtn").addEventListener("click", async () => {
+      try {
+        const profileId = getProfileIdRequired();
+        if ((!loadedImage && !hasLiveVideo()) || !displayRect) {
+          throw new Error("请先选择截图并框选 ROI");
+        }
+        const roi = toImageROI(displayRect);
+        const res = await fetch(`/settings/roi`, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ profile_id: profileId, ...roi }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "save roi failed");
+        alert(`ROI 已保存: ${data.roi.x},${data.roi.y},${data.roi.w},${data.roi.h}`);
+      } catch (err) {
+        alert(String(err.message || err));
+      }
+    });
+
+    async function startCaptureInternal() {
+      if (hasLiveVideo()) return;
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) {
+        throw new Error("当前浏览器不支持投屏读取");
+      }
+      liveStream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false });
+      liveVideo = document.createElement("video");
+      liveVideo.muted = true;
+      liveVideo.playsInline = true;
+      liveVideo.srcObject = liveStream;
+      await liveVideo.play();
+      loadedImage = null;
+      imageDataUrl = null;
+      if (liveDrawTimer) window.clearInterval(liveDrawTimer);
+      liveDrawTimer = window.setInterval(drawCanvas, 300);
+      drawCanvas();
+      $("autoStatus").textContent = "自动状态: 投屏已连接";
+      const track = liveStream.getVideoTracks()[0];
+      if (track) {
+        track.onended = () => {
+          stopCaptureInternal();
+        };
+      }
+    }
+
+    function stopCaptureInternal() {
+      if (liveDrawTimer) {
+        window.clearInterval(liveDrawTimer);
+        liveDrawTimer = null;
+      }
+      if (liveStream) {
+        for (const track of liveStream.getTracks()) track.stop();
+      }
+      liveStream = null;
+      liveVideo = null;
+      drawCanvas();
+    }
+
+    function stopAutoInternal() {
+      if (autoTimer) {
+        window.clearInterval(autoTimer);
+        autoTimer = null;
+      }
+      autoInFlight = false;
+      $("autoStatus").textContent = hasLiveVideo() ? "自动状态: 投屏已连接（定时已停止）" : "自动状态: 未开启";
+    }
+
+    async function startAutoLoop({ immediateInteractive }) {
+      const sec = Number($("autoIntervalSec").value || 10);
+      if (!Number.isFinite(sec) || sec < 3) throw new Error("间隔不能小于 3 秒");
+      stopAutoInternal();
+      $("autoStatus").textContent = `自动状态: 运行中，每 ${sec} 秒执行`;
+
+      autoInFlight = true;
+      try {
+        await generateDraftOnce({ interactive: !!immediateInteractive });
+      } finally {
+        autoInFlight = false;
+      }
+
+      autoTimer = window.setInterval(async () => {
+        if (autoInFlight) return;
+        autoInFlight = true;
+        try {
+          const ok = await generateDraftOnce({ interactive: false });
+          if (!ok) {
+            const msg = String($("draftInfo").textContent || "");
+            if (msg.includes("疑似新profile")) {
+              stopAutoInternal();
+              $("autoStatus").textContent = "自动状态: 已暂停（检测到疑似 profile 切换，请手动确认一次）";
+            }
+          }
+        } finally {
+          autoInFlight = false;
+        }
+      }, sec * 1000);
+    }
+
+    $("startCaptureBtn").addEventListener("click", async () => {
+      try {
+        const pid = getProfileIdRequired();
+        await ensureProfileReadyForChat(pid, true);
+        await startCaptureInternal();
+        await startAutoLoop({ immediateInteractive: true });
+      } catch (err) {
+        alert(String(err.message || err));
+      }
+    });
+
+    $("stopCaptureBtn").addEventListener("click", () => {
+      stopCaptureInternal();
+      stopAutoInternal();
+    });
+
+    $("startAutoBtn").addEventListener("click", async () => {
+      try {
+        if (!hasLiveVideo()) {
+          await startCaptureInternal();
+        }
+        await startAutoLoop({ immediateInteractive: false });
+      } catch (err) {
+        alert(String(err.message || err));
+      }
+    });
+
+    $("stopAutoBtn").addEventListener("click", () => {
+      stopAutoInternal();
+    });
+
+    document.addEventListener("click", async (evt) => {
+      const target = evt.target;
+      if (!(target instanceof Element)) return;
+      const btn = target.closest("[data-regen-icebreaker]");
+      if (!btn) return;
+      const containerId = String(btn.getAttribute("data-container") || "").trim();
+      const idx = Number(btn.getAttribute("data-idx") || 0);
+      if (!containerId || !Number.isFinite(idx)) return;
+      const previous = String($("buildStatus").textContent || "");
+      if (containerId === "buildIcebreakers") {
+        $("buildStatus").textContent = "正在重新生成该话术...";
+      }
+      try {
+        await regenerateIcebreaker(containerId, idx);
+        if (containerId === "buildIcebreakers") {
+          $("buildStatus").textContent = "已生成新话术（仅手动触发，不会自动定时刷新）";
+        }
+        if (containerId === "profileIcebreakers") {
+          alert("已生成新话术");
+          await loadProfileDetail();
+        }
+      } catch (err) {
+        if (containerId === "buildIcebreakers") {
+          $("buildStatus").textContent = `重新生成失败: ${err.message}`;
+        } else {
+          alert(String(err.message || err));
+        }
+      } finally {
+        if (containerId !== "buildIcebreakers") {
+          $("buildStatus").textContent = previous;
+        }
+      }
+    });
+
+    $("refreshBtn").addEventListener("click", refresh);
+    $$(".tab-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const tab = String(btn.dataset.tab || "workbench");
+        switchTab(tab);
+        if (tab === "profile") {
+          Promise.all([loadDossierList(), loadProfileDetail()]).catch((err) => alert(String(err.message || err)));
+        }
+      });
+    });
+    $("profileSelect").addEventListener("change", syncProfileInputFromSelect);
+    $("profileSelect").addEventListener("input", syncProfileInputFromSelect);
+    $("profileSelect").addEventListener("change", () => refresh());
+    $("profileId").addEventListener("change", () => refresh());
+    $("profileId").addEventListener("blur", () => refresh());
+    $("openSettingsBtn").addEventListener("click", () => {
+      window.open('/admin/settings', '_blank');
+    });
+    $("toggleRoiAdjustBtn").addEventListener("click", () => {
+      const panel = $("roiAdjustPanel");
+      panel.style.display = panel.style.display === "none" ? "flex" : "none";
+    });
+    $("buildProfileBtn").addEventListener("click", () => openBuildProfileModal(getProfileIdOptional()));
+    $("cancelBuildBtn").addEventListener("click", closeBuildProfileModal);
+    $("submitBuildBtn").addEventListener("click", async () => {
+      try {
+        $("buildStatus").textContent = "建档中...";
+        await submitBuildProfile();
+        $("buildStatus").textContent = "建档完成：已生成3条破冰话术，可先修改再点“保存话术修改”。";
+      } catch (err) {
+        $("buildStatus").textContent = `建档失败: ${err.message}`;
+      }
+    });
+    $("saveBuildIcebreakersBtn").addEventListener("click", async () => {
+      try {
+        const pid = String($("buildProfileId").value || "").trim();
+        if (!pid) throw new Error("缺少 profile id");
+        const items = collectIcebreakersFromContainer("buildIcebreakers");
+        if (!items.length) throw new Error("请先填写至少一条话术");
+        const selectedIndex = getSelectedIcebreakerIndex("buildIcebreakers");
+        await saveIcebreakers(pid, items, selectedIndex);
+        $("buildStatus").textContent = "话术保存成功";
+        await loadProfileDetail();
+      } catch (err) {
+        $("buildStatus").textContent = `保存失败: ${err.message}`;
+      }
+    });
+    $("saveProfileIcebreakersBtn").addEventListener("click", async () => {
+      try {
+        const pid = getProfileIdRequired();
+        const items = collectIcebreakersFromContainer("profileIcebreakers");
+        if (!items.length) throw new Error("请先填写至少一条话术");
+        const selectedIndex = getSelectedIcebreakerIndex("profileIcebreakers");
+        await saveIcebreakers(pid, items, selectedIndex);
+        alert("话术保存成功");
+        await loadProfileDetail();
+      } catch (err) {
+        alert(String(err.message || err));
+      }
+    });
+    loadLLMConfigFromServer()
+      .then(() => refreshLLMInfo())
+      .catch((err) => { $("llmInfo").textContent = `LLM: 加载失败 - ${err.message}`; });
+    loadVisionConfigFromServer()
+      .then(() => refreshVisionInfo())
+      .catch((err) => { $("llmInfo").textContent = `模型配置加载失败 - ${err.message}`; });
+    drawCanvas();
+    refresh();
+  </script>
+</body>
+</html>

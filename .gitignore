@@ -1,0 +1,30 @@
+# ---- OS / editor ----
+.DS_Store
+*.swp
+*.swo
+
+# ---- Python ----
+__pycache__/
+*.pyc
+.pytest_cache/
+*.egg-info/
+
+# ---- Runtime logs ----
+api_*.log
+*.log
+
+# ---- Local runtime state (do not push) ----
+data/
+config/llm_runtime.json
+config/vision_runtime.json
+config/roi_profiles.json
+config/knowledge/
+config/learning_guides/
+config/secret.local.json
+config/secret.zai.json
+config/secret*.json
+
+# ---- Local screenshots / manual test assets ----
+*.png
+*.jpg
+*.jpeg

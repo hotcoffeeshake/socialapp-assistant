@@ -1,0 +1,1 @@
+"""Social assistant package."""
