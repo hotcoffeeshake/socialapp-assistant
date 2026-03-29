@@ -4,6 +4,7 @@ from dataclasses import dataclass
 import base64
 import json
 import ssl
+import re
 import urllib.error
 import urllib.request
 
@@ -36,8 +37,12 @@ class LLMClient:
         strategy_name: str,
         profile_id: str,
         visible_messages: list[str],
+        latest_message: str | None = None,
+        latest_speaker: str | None = None,
         profile_guide_text: str | None = None,
         profile_context_text: str | None = None,
+        rag_context: str | None = None,
+        conv_state: str | None = None,
     ) -> str:
         if not self.is_ready():
             raise RuntimeError("llm client is not configured")
@@ -46,8 +51,15 @@ class LLMClient:
             strategy_name=strategy_name,
             profile_id=profile_id,
             profile_guide_text=profile_guide_text,
+            conv_state=conv_state,
         )
-        user_prompt = self._build_user_prompt(visible_messages, profile_context_text=profile_context_text)
+        user_prompt = self._build_user_prompt(
+            visible_messages,
+            latest_message=latest_message,
+            latest_speaker=latest_speaker,
+            profile_context_text=profile_context_text,
+            rag_context=rag_context,
+        )
         payload = {
             "model": self.config.model,
             "messages": [
@@ -70,14 +82,40 @@ class LLMClient:
         if not self.is_ready():
             raise RuntimeError("llm client is not configured")
         prompt = (
-            "你是OCR引擎。请从图片中提取可见文字，按阅读顺序逐行输出。"
-            "不要解释，不要补充，不要加序号。"
+            "你是聊天截图OCR引擎。请识别截图中所有聊天气泡的文字内容，并区分说话人。"
+            "规则："
+            "1. 气泡在屏幕左侧（靠左对齐）= 聊天对象发的，前缀 [对方]: "
+            "2. 气泡在屏幕右侧（靠右对齐）= 用户自己发的，前缀 [我]: "
+            "3. 居中的系统消息前缀 [系统]: "
+            "4. 按时间顺序从上到下逐条输出，每条一行。"
+            "5. 不要解释，不要补充，不要加序号，只输出带前缀的对话内容。"
             f"语言提示: {language_hint}。"
         )
-        payload = self._build_vision_payload(prompt=prompt, image_bytes=image_bytes, max_tokens=600)
+        payload = self._build_vision_payload(prompt=prompt, image_bytes=image_bytes, max_tokens=800)
         response = self._post_chat_completions(payload)
         text = self._extract_content(response).strip()
         return text
+
+    def analyze_latest_chat_message(
+        self,
+        *,
+        image_bytes: bytes,
+        language_hint: str = "zh",
+    ) -> dict[str, object]:
+        if not self.is_ready():
+            raise RuntimeError("llm client is not configured")
+        prompt = (
+            "你是聊天截图解析器。请识别截图里最底部最新的一条聊天气泡文字，"
+            "并判断是谁发的。严格只返回JSON，不要其他文字。"
+            "speaker 只能是: other, self, system, unknown。"
+            "输出格式: "
+            '{"latest_text":"...","speaker":"other|self|system|unknown","confidence":0.0}'
+            f"语言提示: {language_hint}。"
+        )
+        payload = self._build_vision_payload(prompt=prompt, image_bytes=image_bytes, max_tokens=220)
+        response = self._post_chat_completions(payload)
+        content = self._extract_content(response).strip()
+        return self._parse_latest_message_json(content)
 
     def suggest_chat_roi(
         self,
@@ -102,6 +140,7 @@ class LLMClient:
         strategy_name: str,
         profile_id: str,
         profile_guide_text: str | None,
+        conv_state: str | None = None,
     ) -> str:
         style_map = {
             "reflective_probe": "Use reflective questions and continue the topic naturally.",
@@ -111,27 +150,65 @@ class LLMClient:
         }
         style = style_map.get(strategy_name, style_map["reflective_probe"])
         guide_text = profile_guide_text.strip() if profile_guide_text else "No approved-edit guide yet."
+        state_hint = ""
+        if conv_state:
+            state_labels = {
+                "open": "conversation just started, be warm and curious",
+                "small_talk": "in light chat, keep it fun and engaging",
+                "advance": "good momentum, gently push toward meeting or deeper connection",
+                "stall": "conversation stalling, re-engage with empathy or topic change",
+            }
+            hint = state_labels.get(conv_state, "")
+            if hint:
+                state_hint = f" Conversation phase hint: {hint}."
         return (
             "You are a dating chat reply assistant. "
             f"Target profile id: {profile_id}. "
-            f"Style rule: {style} "
+            f"Style rule: {style}{state_hint} "
             f"Approved-edit guide:\\n{guide_text}\\n"
             "Return exactly one Chinese reply sentence under 35 Chinese characters. "
             "Do not include analysis, labels, emojis, markdown, or quotes."
             + (f" Additional system constraint:\\n{self.config.system_prompt}" if self.config.system_prompt else "")
         )
 
-    def _build_user_prompt(self, visible_messages: list[str], profile_context_text: str | None = None) -> str:
+    def _build_user_prompt(
+        self,
+        visible_messages: list[str],
+        *,
+        latest_message: str | None = None,
+        latest_speaker: str | None = None,
+        profile_context_text: str | None = None,
+        rag_context: str | None = None,
+    ) -> str:
         last_lines = visible_messages[-8:] if visible_messages else []
         joined = "\\n".join(last_lines)
+        latest = (latest_message or "").strip()
+        speaker = (latest_speaker or "unknown").strip().lower()
         context_block = ""
         if profile_context_text and profile_context_text.strip():
-            context_block = f"\n\nPersistent profile context:\n{profile_context_text.strip()[:12000]}"
+            context_block = f"\n\nPersistent profile context:\n{profile_context_text.strip()[:6000]}"
+        rag_block = ""
+        if rag_context and rag_context.strip():
+            rag_block = (
+                "\n\nRelevant knowledge from dating books (use as reference, do not quote directly):\n"
+                + rag_context.strip()[:4000]
+            )
+        latest_block = ""
+        if latest:
+            latest_block = (
+                "\n\nLatest message signal:\n"
+                f"- latest_message: {latest}\n"
+                f"- latest_speaker: {speaker}\n"
+                "- If latest_speaker is 'other', reply to that message directly.\n"
+                "- If latest_speaker is 'self' or 'system', do not repeat your previous reply; instead send one concise topic-progression line.\n"
+            )
         return (
             "Below is the recent visible chat text from screen OCR:\n"
             f"{joined}\n\n"
             "Write the next reply now."
+            f"{latest_block}"
             f"{context_block}"
+            f"{rag_block}"
         )
 
     def _post_chat_completions(self, payload: dict[str, object]) -> dict[str, object]:
@@ -215,13 +292,7 @@ class LLMClient:
         raise RuntimeError("llm response has empty content")
 
     def _parse_roi_json(self, content: str) -> dict[str, int]:
-        text = content.strip()
-        if "```" in text:
-            text = text.replace("```json", "").replace("```", "").strip()
-        start = text.find("{")
-        end = text.rfind("}")
-        if start >= 0 and end >= start:
-            text = text[start : end + 1]
+        text = self._extract_json_object_text(content)
         try:
             payload = json.loads(text)
         except Exception as exc:
@@ -238,3 +309,37 @@ class LLMClient:
         if x < 0 or y < 0 or w <= 0 or h <= 0:
             raise RuntimeError("vision roi parse failed: invalid bounds")
         return {"x": x, "y": y, "w": w, "h": h}
+
+    def _parse_latest_message_json(self, content: str) -> dict[str, object]:
+        text = self._extract_json_object_text(content)
+        try:
+            payload = json.loads(text)
+        except Exception as exc:
+            raise RuntimeError(f"vision latest-message parse failed: {content[:160]}") from exc
+        if not isinstance(payload, dict):
+            raise RuntimeError("vision latest-message parse failed: json is not object")
+        latest_text = str(payload.get("latest_text") or "").strip()
+        speaker = str(payload.get("speaker") or "unknown").strip().lower()
+        if speaker not in {"other", "self", "system", "unknown"}:
+            speaker = "unknown"
+        confidence_raw = payload.get("confidence")
+        try:
+            confidence = float(confidence_raw)
+        except Exception:
+            confidence = 0.0
+        confidence = max(0.0, min(1.0, confidence))
+        return {
+            "latest_text": latest_text,
+            "speaker": speaker,
+            "confidence": confidence,
+        }
+
+    def _extract_json_object_text(self, content: str) -> str:
+        text = (content or "").strip()
+        if "```" in text:
+            text = re.sub(r"```(?:json)?", "", text, flags=re.IGNORECASE).replace("```", "").strip()
+        start = text.find("{")
+        end = text.rfind("}")
+        if start >= 0 and end >= start:
+            text = text[start : end + 1]
+        return text

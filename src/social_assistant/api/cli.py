@@ -17,7 +17,7 @@ from social_assistant.core.learning import LearningGuideService
 from social_assistant.core.llm import LLMClient, LLMConfig
 from social_assistant.core.orchestrator import ReplyOrchestrator
 from social_assistant.core.strategy import StrategyEngine, StrategyRouter
-from social_assistant.storage.sqlite_store import SQLiteSessionStore
+from social_assistant.storage.store_factory import create_session_store
 
 
 def parse_roi(raw: str | None) -> tuple[int, int, int, int] | None:
@@ -75,7 +75,13 @@ def load_saved_roi(profile_name: str, config_path: Path) -> tuple[int, int, int,
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Screen-first social reply assistant")
     parser.add_argument("--source", choices=["adb", "file"], default="adb")
-    parser.add_argument("--db-path", default="data/social_assistant.db", help="sqlite database path")
+    parser.add_argument("--db-path", default=None, help="database path; default follows storage backend")
+    parser.add_argument(
+        "--storage-backend",
+        choices=["auto", "duckdb", "sqlite"],
+        default="duckdb",
+        help="conversation/profile storage backend",
+    )
     parser.add_argument(
         "--strategy-routes",
         default="config/strategy_routes.json",
@@ -116,7 +122,8 @@ def parse_args() -> argparse.Namespace:
 
 def main() -> None:
     args = parse_args()
-    sessions = SQLiteSessionStore(db_path=Path(args.db_path))
+    db_path = Path(args.db_path) if args.db_path else None
+    sessions = create_session_store(db_path=db_path, backend=args.storage_backend)
     guide_service = LearningGuideService(guide_dir=Path("config/learning_guides"))
     if args.report:
         report = sessions.report(contact_key=args.report_profile.strip() if args.report_profile else None)

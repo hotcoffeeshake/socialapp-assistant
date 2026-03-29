@@ -11,6 +11,8 @@ class UIState:
     contact_name: str | None
     visible_messages: list[str]
     raw_text: str
+    latest_message: str | None = None
+    latest_speaker: str | None = None
 
 
 class PlatformAdapter(Protocol):

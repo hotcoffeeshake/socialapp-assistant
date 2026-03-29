@@ -11,6 +11,7 @@ api = [
   "uvicorn>=0.30.0",
   "python-multipart>=0.0.9",
   "certifi>=2024.0.0",
+  "duckdb>=1.0.0",
 ]
 ocr = [
   "numpy>=1.26.0",

@@ -35,5 +35,6 @@ open "http://$HOST:$PORT/console" >/dev/null 2>&1 || true
 PYTHONPATH="$PYTHONPATH_DIR" \
 PADDLE_PDX_DISABLE_MODEL_SOURCE_CHECK=True \
 HOME=/tmp \
+SOCIAL_STORAGE_BACKEND=duckdb \
+SOCIAL_DB_PATH="$PROJECT_DIR/data/social_assistant.duckdb" \
 python3 -m uvicorn social_assistant.api.server:app --host "$HOST" --port "$PORT"
-

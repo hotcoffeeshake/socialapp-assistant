@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Approval Console</title>
+  <title>恋爱助手 · 导师审阅模式</title>
   <style>
     :root {
       --panel: #ffffff;
@@ -119,9 +119,689 @@
     .tab-panel.active {
       display: grid;
     }
+
+    /* ── 顶部 header（新增） ── */
+    .app-header {
+      position: sticky;
+      top: 0;
+      z-index: 200;
+      background: rgba(255,255,255,0.92);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--line);
+      padding: 0 20px;
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      height: 50px;
+    }
+    .app-logo {
+      font-size: 16px;
+      font-weight: 700;
+      color: var(--primary);
+      white-space: nowrap;
+      letter-spacing: -0.3px;
+    }
+    .app-logo span { color: #7c3aed; }
+    .mode-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: #ecfdf5;
+      border: 1px solid #6ee7b7;
+      color: #065f46;
+      border-radius: 999px;
+      padding: 3px 10px;
+      font-size: 12px;
+      font-weight: 600;
+    }
+    .mode-badge::before {
+      content: '';
+      width: 7px; height: 7px;
+      border-radius: 50%;
+      background: #10b981;
+      animation: hdr-pulse 2s infinite;
+    }
+    @keyframes hdr-pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.35; }
+    }
+    /* ── 右下角自动模式悬浮按钮（新增） ── */
+    .fab-auto-wrap {
+      position: fixed;
+      right: 24px;
+      bottom: 28px;
+      z-index: 300;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 6px;
+    }
+    .fab-auto-tip {
+      background: #1e293b;
+      color: #fff;
+      border-radius: 8px;
+      padding: 4px 10px;
+      font-size: 11px;
+      white-space: nowrap;
+      opacity: 0;
+      transition: opacity 0.2s;
+      pointer-events: none;
+    }
+    .fab-auto-wrap:hover .fab-auto-tip { opacity: 1; }
+    .fab-auto-btn {
+      width: 56px;
+      height: 56px;
+      border-radius: 50%;
+      border: 0;
+      background: linear-gradient(135deg, #6b7280, #9ca3af);
+      color: #fff;
+      font-size: 22px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 4px 16px rgba(0,0,0,0.22);
+      cursor: not-allowed;
+      opacity: 0.72;
+      transition: opacity 0.2s, transform 0.2s;
+      padding: 0;
+      position: relative;
+    }
+    .fab-auto-btn:hover { opacity: 0.88; transform: scale(1.04); }
+    .fab-auto-badge {
+      position: absolute;
+      top: -2px; right: -2px;
+      background: #f59e0b;
+      color: #fff;
+      font-size: 9px;
+      font-weight: 700;
+      border-radius: 999px;
+      padding: 1px 5px;
+      line-height: 1.4;
+      white-space: nowrap;
+    }
+
+    /* ── 用户自身画像模态框 ── */
+    .self-profile-modal .modal {
+      width: min(720px, 100%);
+    }
+    .self-profile-banner {
+      background: linear-gradient(135deg, #fef3c7, #fde68a);
+      border: 1px solid #f59e0b;
+      border-radius: 10px;
+      padding: 12px 16px;
+      margin-bottom: 14px;
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+    }
+    .self-profile-banner-icon {
+      font-size: 22px;
+      flex-shrink: 0;
+      margin-top: 1px;
+    }
+    .self-profile-banner-text {
+      font-size: 13px;
+      color: #92400e;
+      line-height: 1.6;
+    }
+    .self-profile-banner-text b {
+      color: #78350f;
+      font-size: 14px;
+    }
+    .analysis-box {
+      background: #f0fdf4;
+      border: 1px solid #86efac;
+      border-radius: 10px;
+      padding: 14px;
+      margin-top: 10px;
+      white-space: pre-wrap;
+      font-size: 13px;
+      line-height: 1.7;
+      color: #14532d;
+      max-height: 320px;
+      overflow-y: auto;
+    }
+    .upload-preview {
+      max-width: 100%;
+      max-height: 160px;
+      border-radius: 8px;
+      border: 1px solid var(--line);
+      margin-top: 8px;
+      display: none;
+    }
+
+    /* 建议原因条 */
+    .coach-reason {
+      display: flex;
+      align-items: flex-start;
+      gap: 6px;
+      background: #fffbeb;
+      border: 1px solid #fde68a;
+      border-radius: 8px;
+      padding: 7px 10px;
+      margin-bottom: 8px;
+      font-size: 13px;
+      color: #92400e;
+      line-height: 1.5;
+    }
+    .coach-reason-icon { flex-shrink: 0; font-size: 14px; }
+    .coach-reason-text { flex: 1; }
+
+    /* AI 对话框 */
+    .ai-chat-section {
+      border: 1px solid #e0e7ff;
+      border-radius: 10px;
+      padding: 10px 12px;
+      background: #f5f3ff;
+      margin-top: 4px;
+    }
+    .ai-chat-label {
+      font-size: 12px;
+      color: #5b21b6;
+      font-weight: 600;
+      margin-bottom: 8px;
+    }
+    .ai-chat-row {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+    .ai-topic-input {
+      flex: 1;
+      border: 1px solid #c4b5fd;
+      border-radius: 8px;
+      padding: 7px 10px;
+      font-size: 13px;
+      background: #fff;
+      min-width: 0;
+    }
+    .ai-regen-btn {
+      white-space: nowrap;
+      background: #7c3aed;
+      color: #fff;
+      border: 0;
+      border-radius: 8px;
+      padding: 7px 14px;
+      font-size: 13px;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+    .ai-regen-btn:disabled { opacity: 0.6; cursor: not-allowed; }
+    .ai-chat-result {
+      margin-top: 10px;
+      font-size: 13px;
+      border-radius: 8px;
+      padding: 10px 12px;
+      line-height: 1.6;
+    }
+    .ai-chat-loading { background: #ede9fe; color: #5b21b6; }
+    .ai-chat-error { background: #fef2f2; color: #b91c1c; }
+    .ai-chat-success { background: #f0fdf4; border: 1px solid #86efac; color: #14532d; }
+    .ai-coach-comment {
+      font-size: 13px;
+      color: #065f46;
+      background: #ecfdf5;
+      border-radius: 6px;
+      padding: 6px 10px;
+      margin-bottom: 8px;
+      border-left: 3px solid #10b981;
+    }
+    .ai-reply-options { display: grid; gap: 6px; }
+    .ai-reply-option {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      background: #fff;
+      border: 1px solid #bbf7d0;
+      border-radius: 8px;
+      padding: 8px 10px;
+    }
+    .ai-reply-num {
+      width: 20px; height: 20px;
+      border-radius: 50%;
+      background: #10b981;
+      color: #fff;
+      font-size: 11px;
+      font-weight: 700;
+      display: flex; align-items: center; justify-content: center;
+      flex-shrink: 0;
+    }
+    .ai-reply-text { flex: 1; font-size: 13px; color: #1f2937; }
+    .ai-use-btn {
+      background: #10b981;
+      color: #fff;
+      border: 0;
+      border-radius: 6px;
+      padding: 4px 10px;
+      font-size: 12px;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+    .ai-use-btn:hover { background: #059669; }
+
+    /* =========================================================
+       Apple-like Visual Refresh (override layer)
+       ========================================================= */
+    :root {
+      --panel: rgba(255, 255, 255, 0.74);
+      --panel-strong: rgba(255, 255, 255, 0.9);
+      --text: #0f172a;
+      --muted: #64748b;
+      --line: rgba(15, 23, 42, 0.12);
+      --line-strong: rgba(15, 23, 42, 0.22);
+      --accent: #0a84ff;
+      --accent-pressed: #0069d9;
+      --success: #10b981;
+      --danger: #ef4444;
+      --shadow-soft: 0 14px 36px rgba(15, 23, 42, 0.12);
+      --shadow-card: 0 12px 28px rgba(15, 23, 42, 0.08);
+      --radius-card: 24px;
+      --radius-ctl: 14px;
+    }
+
+    html, body {
+      min-height: 100%;
+    }
+    body {
+      margin: 0;
+      color: var(--text);
+      font-family: "SF Pro Display", "SF Pro Text", "PingFang SC", "Helvetica Neue", sans-serif;
+      letter-spacing: -0.01em;
+      background:
+        radial-gradient(1200px 700px at -10% -15%, rgba(10, 132, 255, 0.2), transparent 60%),
+        radial-gradient(900px 560px at 110% 5%, rgba(52, 199, 89, 0.16), transparent 56%),
+        linear-gradient(180deg, #f6f9ff 0%, #edf2fa 54%, #eaf0f9 100%);
+    }
+
+    .wrap {
+      width: min(1280px, 100% - 40px);
+      margin: 20px auto 34px;
+      padding: 0;
+      display: grid;
+      gap: 14px;
+    }
+
+    .app-header {
+      position: sticky;
+      top: 0;
+      z-index: 200;
+      height: 58px;
+      padding: 0 22px;
+      border-bottom: 1px solid rgba(15, 23, 42, 0.1);
+      background: rgba(245, 248, 255, 0.72);
+      -webkit-backdrop-filter: blur(16px) saturate(1.2);
+      backdrop-filter: blur(16px) saturate(1.2);
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .app-logo {
+      font-size: 17px;
+      font-weight: 650;
+      color: #0f172a;
+      letter-spacing: -0.02em;
+    }
+    .app-logo span {
+      color: var(--accent);
+    }
+    .mode-badge {
+      border: 1px solid rgba(10, 132, 255, 0.28);
+      background: rgba(10, 132, 255, 0.1);
+      color: #0857b8;
+      border-radius: 999px;
+      padding: 5px 10px;
+      font-size: 12px;
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .mode-badge::before {
+      content: "";
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #34c759;
+      box-shadow: 0 0 0 5px rgba(52, 199, 89, 0.2);
+    }
+
+    .tabs {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      width: fit-content;
+      margin: 0;
+      padding: 5px;
+      border-radius: 14px;
+      background: rgba(255, 255, 255, 0.65);
+      border: 1px solid var(--line);
+      box-shadow: var(--shadow-card);
+      -webkit-backdrop-filter: blur(12px);
+      backdrop-filter: blur(12px);
+    }
+    .tab-btn {
+      border: 0;
+      border-radius: 10px;
+      padding: 8px 14px;
+      font-size: 13px;
+      font-weight: 560;
+      color: #334155;
+      background: transparent;
+      transition: all 0.16s ease;
+    }
+    .tab-btn.active {
+      color: #fff;
+      background: linear-gradient(180deg, #0a84ff, #0077ed);
+      box-shadow: 0 7px 14px rgba(10, 132, 255, 0.28);
+    }
+
+    .tab-panel {
+      display: none;
+      gap: 14px;
+    }
+    .tab-panel.active {
+      display: grid;
+    }
+
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: var(--radius-card);
+      box-shadow: var(--shadow-card);
+      -webkit-backdrop-filter: blur(16px) saturate(1.12);
+      backdrop-filter: blur(16px) saturate(1.12);
+      padding: 18px 18px 16px;
+    }
+
+    h1 {
+      margin: 0 0 10px;
+      font-size: 24px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      color: #0b1220;
+    }
+
+    .muted {
+      color: var(--muted);
+      font-size: 12.5px;
+      line-height: 1.55;
+    }
+    .workflow-tip {
+      color: #475569;
+      font-size: 12.5px;
+      background: rgba(255, 255, 255, 0.62);
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      padding: 8px 10px;
+    }
+
+    .toolbar {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      align-items: center;
+      margin-bottom: 10px;
+    }
+    .toolbar.tight {
+      margin-bottom: 2px;
+    }
+
+    input, textarea, button {
+      font-family: inherit;
+      font-size: 13px;
+    }
+    input, textarea {
+      border: 1px solid rgba(15, 23, 42, 0.14);
+      border-radius: var(--radius-ctl);
+      background: rgba(255, 255, 255, 0.82);
+      color: #0f172a;
+      padding: 10px 12px;
+      outline: none;
+      transition: border-color 0.14s ease, box-shadow 0.14s ease, background 0.14s ease;
+    }
+    input:focus, textarea:focus {
+      border-color: rgba(10, 132, 255, 0.52);
+      box-shadow: 0 0 0 4px rgba(10, 132, 255, 0.16);
+      background: var(--panel-strong);
+    }
+    input::placeholder, textarea::placeholder {
+      color: #94a3b8;
+    }
+    input {
+      min-width: 188px;
+    }
+    textarea {
+      width: 100%;
+      min-height: 64px;
+      line-height: 1.58;
+      resize: vertical;
+    }
+
+    button {
+      border: 1px solid rgba(10, 132, 255, 0.08);
+      border-radius: 12px;
+      padding: 9px 13px;
+      color: #fff;
+      cursor: pointer;
+      background: linear-gradient(180deg, #0a84ff, #0077ed);
+      box-shadow: 0 8px 18px rgba(10, 132, 255, 0.24);
+      transition: transform 0.08s ease, box-shadow 0.12s ease, opacity 0.12s ease, filter 0.12s ease;
+    }
+    button:hover {
+      filter: brightness(1.03);
+    }
+    button:active {
+      transform: translateY(1px);
+      box-shadow: 0 5px 11px rgba(10, 132, 255, 0.2);
+      background: linear-gradient(180deg, var(--accent-pressed), #005dbf);
+    }
+    button:disabled {
+      opacity: 0.48;
+      cursor: not-allowed;
+      box-shadow: none;
+    }
+    button.secondary {
+      color: #0f172a;
+      background: linear-gradient(180deg, rgba(255, 255, 255, 0.94), rgba(244, 247, 252, 0.95));
+      border-color: rgba(15, 23, 42, 0.16);
+      box-shadow: 0 6px 14px rgba(15, 23, 42, 0.1);
+    }
+    button.approve {
+      background: linear-gradient(180deg, #34c759, #25a347);
+      box-shadow: 0 8px 16px rgba(16, 185, 129, 0.25);
+      border-color: rgba(16, 185, 129, 0.28);
+    }
+    button.reject {
+      background: linear-gradient(180deg, #ff5f57, #e54840);
+      box-shadow: 0 8px 16px rgba(239, 68, 68, 0.24);
+      border-color: rgba(239, 68, 68, 0.32);
+    }
+    .deemphasized {
+      opacity: 0.56;
+      filter: saturate(0.72);
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      border-radius: 999px;
+      border: 1px solid rgba(10, 132, 255, 0.26);
+      background: rgba(10, 132, 255, 0.1);
+      color: #0b5fc0;
+      font-size: 11px;
+      font-weight: 620;
+      letter-spacing: 0.02em;
+      text-transform: uppercase;
+      padding: 3px 9px;
+    }
+
+    .list {
+      display: grid;
+      gap: 10px;
+    }
+    .item {
+      border: 1px solid rgba(15, 23, 42, 0.12);
+      border-radius: 16px;
+      padding: 12px;
+      background: rgba(255, 255, 255, 0.84);
+      box-shadow: 0 6px 14px rgba(15, 23, 42, 0.08);
+    }
+    .meta {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: 8px;
+      color: #64748b;
+      font-size: 11.5px;
+    }
+    .reply {
+      background: #f7f9fd;
+      border: 1px solid rgba(15, 23, 42, 0.1);
+      border-radius: 12px;
+      padding: 10px;
+      margin-bottom: 8px;
+    }
+    .actions {
+      display: grid;
+      gap: 8px;
+    }
+    .row {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .roi-canvas-wrap {
+      border: 1px solid rgba(15, 23, 42, 0.12);
+      border-radius: 16px;
+      padding: 10px;
+      background: rgba(15, 23, 42, 0.02);
+    }
+    canvas {
+      display: block;
+      width: 100%;
+      max-width: 100%;
+      border-radius: 10px;
+      border: 1px solid rgba(15, 23, 42, 0.12);
+      background: #f6f8fb;
+      cursor: crosshair;
+    }
+
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 9999;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      background: rgba(2, 6, 23, 0.34);
+      -webkit-backdrop-filter: blur(5px);
+      backdrop-filter: blur(5px);
+    }
+    .modal {
+      width: min(760px, 100%);
+      border-radius: 20px;
+      border: 1px solid rgba(15, 23, 42, 0.14);
+      background: rgba(255, 255, 255, 0.86);
+      -webkit-backdrop-filter: blur(18px);
+      backdrop-filter: blur(18px);
+      box-shadow: var(--shadow-soft);
+      padding: 16px;
+    }
+    .modal .section {
+      border-radius: 14px;
+      border: 1px solid rgba(15, 23, 42, 0.1);
+      background: rgba(255, 255, 255, 0.7);
+      padding: 10px;
+      margin-top: 8px;
+    }
+
+    .fab-auto-wrap {
+      position: fixed;
+      right: 20px;
+      bottom: 20px;
+      z-index: 300;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 6px;
+    }
+    .fab-auto-tip {
+      padding: 5px 10px;
+      border-radius: 10px;
+      font-size: 11px;
+      background: rgba(2, 6, 23, 0.82);
+      color: #e2e8f0;
+      opacity: 0;
+      transition: opacity 0.2s ease;
+      pointer-events: none;
+    }
+    .fab-auto-wrap:hover .fab-auto-tip {
+      opacity: 1;
+    }
+    .fab-auto-btn {
+      width: 56px;
+      height: 56px;
+      border-radius: 999px;
+      border: 1px solid rgba(15, 23, 42, 0.12);
+      background: linear-gradient(180deg, rgba(255, 255, 255, 0.94), rgba(235, 240, 248, 0.94));
+      color: #0f172a;
+      box-shadow: 0 10px 20px rgba(15, 23, 42, 0.2);
+      display: grid;
+      place-items: center;
+      padding: 0;
+    }
+    .fab-auto-badge {
+      position: absolute;
+      right: -1px;
+      top: -1px;
+      border-radius: 999px;
+      padding: 2px 6px;
+      font-size: 9px;
+      font-weight: 700;
+      color: #fff;
+      background: linear-gradient(180deg, #ff9f0a, #ee7f00);
+    }
+
+    @media (max-width: 960px) {
+      .wrap {
+        width: calc(100% - 22px);
+        margin: 14px auto 24px;
+      }
+      .card {
+        border-radius: 18px;
+        padding: 14px;
+      }
+      .tabs {
+        width: 100%;
+      }
+      .tab-btn {
+        flex: 1;
+      }
+      h1 {
+        font-size: 21px;
+      }
+      .app-header {
+        height: 52px;
+        padding: 0 14px;
+      }
+      .fab-auto-wrap {
+        right: 12px;
+        bottom: 12px;
+      }
+    }
   </style>
 </head>
 <body>
+
+  <!-- ── 顶部 Header（导师审阅模式）── -->
+  <header class="app-header">
+    <div class="app-logo">恋爱助手 <span>·</span> AI</div>
+    <div class="mode-badge">导师审阅模式</div>
+  </header>
   <div class="wrap">
     <div class="tabs">
       <button class="tab-btn active" data-tab="workbench">审批工作台</button>
@@ -161,9 +841,8 @@
         <button id="startCaptureBtn" class="secondary">开始投屏读取</button>
         <button id="stopCaptureBtn" class="secondary deemphasized" title="干预项">停止投屏读取</button>
         <button id="generateDraftBtn" class="deemphasized" title="干预项">手动立即识别一次</button>
-        <button id="toggleRoiAdjustBtn" class="deemphasized" title="默认不需要">调整识别区域</button>
       </div>
-      <div id="roiAdjustPanel" class="toolbar deemphasized" style="display:none;">
+      <div id="roiAdjustPanel" class="toolbar deemphasized">
         <input id="imageFile" class="deemphasized" type="file" accept="image/*" title="可选：离线测试" />
         <button id="suggestRoiBtn" class="secondary deemphasized">重新AI建议ROI</button>
         <button id="saveRoiBtn" class="deemphasized">保存当前ROI</button>
@@ -228,6 +907,63 @@
     </div>
     </div>
   </div>
+
+  <!-- ── 右下角自动模式悬浮按钮 ── -->
+  <div class="fab-auto-wrap">
+    <div class="fab-auto-tip">自动模式 · 即将上线</div>
+    <button class="fab-auto-btn" id="fabAutoBtn" title="自动模式（即将上线）">
+      ⚡
+      <span class="fab-auto-badge">即将上线</span>
+    </button>
+  </div>
+  <!-- ── 用户自身画像模态框 ── -->
+  <div id="selfProfileModal" class="modal-backdrop self-profile-modal" role="dialog" aria-modal="true">
+    <div class="modal">
+      <h3>👤 建立你的恋爱画像</h3>
+      <div class="self-profile-banner">
+        <div class="self-profile-banner-icon">💡</div>
+        <div class="self-profile-banner-text">
+          <b>导师发现你还没有建立自己的画像</b><br>
+          上传你的社交媒体截图（微信、微博、小红书等）或直接粘贴个人简介，
+          导师将从恋爱角度为你做一份专属分析，帮助你在后续对话中更好地展示自己。
+        </div>
+      </div>
+
+      <div class="section">
+        <div class="muted"><b>方式一：上传社媒截图</b>（支持多张）</div>
+        <div class="toolbar" style="margin-top:8px;">
+          <input id="selfProfileImageFile" type="file" accept="image/*" multiple />
+        </div>
+        <img id="selfProfilePreview" class="upload-preview" alt="预览" />
+      </div>
+
+      <div class="section">
+        <div class="muted"><b>方式二：粘贴个人资料文本</b>（可与截图同时使用）</div>
+        <textarea id="selfProfileSourceText" placeholder="粘贴你的个人简介、朋友圈内容、兴趣爱好等..." style="min-height:80px; margin-top:8px;"></textarea>
+      </div>
+
+      <div class="toolbar" style="margin-top:12px;">
+        <input id="selfProfileDisplayName" placeholder="你的昵称（可选，默认"我"）" style="min-width:160px;" />
+        <button id="selfProfileAnalyzeBtn">🔍 开始分析</button>
+        <button id="selfProfileSkipBtn" class="secondary">暂时跳过</button>
+      </div>
+      <div id="selfProfileAnalyzeStatus" class="muted" style="margin-top:6px;"></div>
+
+      <!-- 分析结果区 -->
+      <div id="selfProfileResultBox" style="display:none;">
+        <div class="muted" style="margin-top:14px; font-weight:600;">📋 导师点评</div>
+        <div id="selfProfileAnalysisText" class="analysis-box"></div>
+        <div class="muted" style="margin-top:10px;">可以直接修改上方点评内容，然后点击保存。</div>
+        <div class="toolbar" style="margin-top:8px;">
+          <button id="selfProfileSaveBtn" class="approve">✅ 保存画像</button>
+          <button id="selfProfileReanalyzeBtn" class="secondary">重新分析</button>
+          <button id="selfProfileSkipBtn2" class="secondary">暂时跳过</button>
+        </div>
+        <div id="selfProfileSaveStatus" class="muted" style="margin-top:6px;"></div>
+      </div>
+    </div>
+  </div>
+
   <div id="profileSwitchModal" class="modal-backdrop" role="dialog" aria-modal="true">
     <div class="modal">
       <h3>检测到可能切换聊天对象</h3>
@@ -910,51 +1646,28 @@
     }
 
     async function resolveProfileWithUser(currentProfileId, ocrPreview, interactive = true) {
+      // 问题修复：OCR 推测的 profile 不再自动切换，始终以用户手动选择为准
+      // 如果用户已选择了 profile，直接返回，不论 OCR 推测什么
+      if (currentProfileId) {
+        return currentProfileId;
+      }
+      // 只有当用户完全没有选择 profile 时，才尝试匹配已有档案（不自动新建）
       const inferredName = String(ocrPreview.inferred_contact_name || "").trim();
       const inferredId = String(ocrPreview.inferred_contact_id || "").trim();
       const inferred = inferredName || inferredId;
       const profiles = await fetchProfiles(300);
       const matched = inferred ? findBestProfileMatch(inferred, profiles) : null;
-
-      if (!currentProfileId) {
-        if (matched) {
-          applyResolvedProfile(matched, currentProfileId);
-          return matched;
-        }
-        if (inferred) {
-          const create = window.confirm(`未找到匹配档案，是否新建 profile：${inferred}？`);
-          if (!create) throw new Error("未创建新profile，已取消");
-          applyResolvedProfile(inferred, currentProfileId);
-          if (interactive) openBuildProfileModal(inferred);
-          return inferred;
-        }
-        throw new Error("未识别到联系人，且当前无profile");
-      }
-
-      if (!inferred) return currentProfileId;
-      const same = canonicalName(currentProfileId) === canonicalName(inferred) || canonicalName(currentProfileId) === canonicalName(inferredId);
-      if (same) return currentProfileId;
-
       if (matched) {
-        applyResolvedProfile(matched, currentProfileId);
+        applyResolvedProfile(matched, null);
         return matched;
       }
-
-      if (!interactive) {
-        throw new Error(`疑似新profile：${inferred}，自动模式已暂停`);
-      }
-      const create = window.confirm(`检测到新聊天对象：${inferred}\n是否新建 profile 并切换？`);
-      if (create) {
-        applyResolvedProfile(inferred, currentProfileId);
-        openBuildProfileModal(inferred);
-        return inferred;
-      }
-      return currentProfileId;
+      throw new Error("请先在左侧下拉框选择聊天对象的 Profile，系统不会自动新建或切换档案。");
     }
 
     function renderItem(item) {
       const el = document.createElement("div");
       el.className = "item";
+      const coachReason = item.coach_reason || "";
       el.innerHTML = `
         <div class="meta">
           <span>turn_id: ${item.turn_id}</span>
@@ -963,23 +1676,102 @@
           <span>source: ${item.generation_source}</span>
           <span>time: ${item.created_at}</span>
         </div>
+        ${coachReason ? `<div class="coach-reason"><span class="coach-reason-icon">💬</span><span class="coach-reason-text">${coachReason}</span></div>` : ""}
         <div class="reply">${item.suggested_reply}</div>
         <div class="actions">
-          <textarea placeholder="输入最终审批回复（可修改）">${item.suggested_reply}</textarea>
+          <textarea class="final-reply-textarea" placeholder="输入最终审批回复（可修改）">${item.suggested_reply}</textarea>
           <div class="row">
             <button class="approve">Approve & Learn</button>
             <button class="reject">Reject</button>
           </div>
-          <div class="muted"></div>
+          <div class="ai-chat-section">
+            <div class="ai-chat-label">💡 告诉 AI 你的想法，重新生成回复</div>
+            <div class="ai-chat-row">
+              <input class="ai-topic-input" type="text" placeholder="例如：我想聊她的爱好、想表达关心、想约她出来..." />
+              <button class="ai-regen-btn secondary">重新生成</button>
+            </div>
+            <div class="ai-chat-result" style="display:none;"></div>
+          </div>
+          <div class="muted item-status"></div>
         </div>
       `;
 
-      const textarea = el.querySelector("textarea");
+      const textarea = el.querySelector(".final-reply-textarea");
       const approveBtn = el.querySelector("button.approve");
       const rejectBtn = el.querySelector("button.reject");
-      const status = el.querySelector(".muted:last-child");
+      const status = el.querySelector(".item-status");
+      const aiTopicInput = el.querySelector(".ai-topic-input");
+      const aiRegenBtn = el.querySelector(".ai-regen-btn");
+      const aiChatResult = el.querySelector(".ai-chat-result");
+
+      // AI 重新生成按钮
+      aiRegenBtn.addEventListener("click", async () => {
+        const topic = aiTopicInput.value.trim();
+        if (!topic) {
+          aiChatResult.style.display = "block";
+          aiChatResult.textContent = "请先输入你的想法或话题思路";
+          aiChatResult.className = "ai-chat-result ai-chat-error";
+          return;
+        }
+        aiRegenBtn.disabled = true;
+        aiRegenBtn.textContent = "生成中...";
+        aiChatResult.style.display = "block";
+        aiChatResult.className = "ai-chat-result ai-chat-loading";
+        aiChatResult.textContent = "AI 正在结合你的想法重新生成...";
+        try {
+          const res = await fetch("/coach/review", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ profile_id: item.profile_id, user_topic: topic }),
+          });
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.detail || "生成失败");
+          const newReplies = data.suggestions || data.suggested_replies || [];
+          const comment = data.review_text || data.coach_comment || data.comment || "";
+          aiChatResult.className = "ai-chat-result ai-chat-success";
+          let html = "";
+          if (comment) html += `<div class="ai-coach-comment">${comment}</div>`;
+          if (newReplies.length > 0) {
+            html += `<div class="ai-reply-options">`;
+            newReplies.forEach((r, i) => {
+              html += `<div class="ai-reply-option" data-reply="${r.replace(/"/g, '&quot;')}">
+                <span class="ai-reply-num">${i + 1}</span>
+                <span class="ai-reply-text">${r}</span>
+                <button class="ai-use-btn">使用</button>
+              </div>`;
+            });
+            html += `</div>`;
+          } else if (data.reply || data.suggested_reply) {
+            const singleReply = data.reply || data.suggested_reply;
+            html += `<div class="ai-reply-option" data-reply="${singleReply.replace(/"/g, '&quot;')}">
+              <span class="ai-reply-text">${singleReply}</span>
+              <button class="ai-use-btn">使用</button>
+            </div>`;
+          }
+          aiChatResult.innerHTML = html;
+          // 绑定「使用」按钮
+          aiChatResult.querySelectorAll(".ai-use-btn").forEach(btn => {
+            btn.addEventListener("click", () => {
+              const replyText = btn.closest(".ai-reply-option").dataset.reply;
+              textarea.value = replyText;
+              aiChatResult.style.display = "none";
+              aiTopicInput.value = "";
+            });
+          });
+        } catch (err) {
+          aiChatResult.className = "ai-chat-result ai-chat-error";
+          aiChatResult.textContent = `生成失败: ${err.message}`;
+        } finally {
+          aiRegenBtn.disabled = false;
+          aiRegenBtn.textContent = "重新生成";
+        }
+      });
 
       approveBtn.addEventListener("click", async () => {
+        if (approveBtn.disabled) return;
+        approveBtn.disabled = true;
+        rejectBtn.disabled = true;
+        approveBtn.textContent = "处理中...";
         try {
           const payload = { profile_id: item.profile_id, final_reply: textarea.value.trim() };
           const res = await fetch(`/approvals/${item.turn_id}/approve`, {
@@ -990,13 +1782,21 @@
           const data = await res.json();
           if (!res.ok) throw new Error(data.detail || "approve failed");
           status.textContent = `approved: sample_count=${data.sample_count}`;
+          el.style.opacity = "0.5";
           await refresh();
         } catch (err) {
           status.textContent = `error: ${err.message}`;
+          approveBtn.disabled = false;
+          rejectBtn.disabled = false;
+          approveBtn.textContent = "Approve & Learn";
         }
       });
 
       rejectBtn.addEventListener("click", async () => {
+        if (rejectBtn.disabled) return;
+        rejectBtn.disabled = true;
+        approveBtn.disabled = true;
+        rejectBtn.textContent = "处理中...";
         try {
           const payload = { profile_id: item.profile_id };
           const res = await fetch(`/approvals/${item.turn_id}/reject-regenerate`, {
@@ -1007,10 +1807,14 @@
           const data = await res.json();
           if (!res.ok) throw new Error(data.detail || "reject/regenerate failed");
           status.textContent = `已拒绝并重生 turn_id=${data.new_turn_id || "-"}`;
+          el.style.opacity = "0.5";
           await refresh();
           await loadProfileDetail();
         } catch (err) {
           status.textContent = `error: ${err.message}`;
+          rejectBtn.disabled = false;
+          approveBtn.disabled = false;
+          rejectBtn.textContent = "Reject";
         }
       });
 
@@ -1140,6 +1944,18 @@
       isDragging = false;
       drawCanvas();
       updateROIInfo();
+      // 问题修复：ROI 重新框选完成后，自动触发 OCR + AI 生成
+      if (displayRect && (loadedImage || hasLiveVideo())) {
+        const profileId = getProfileIdOptional();
+        if (profileId) {
+          setTimeout(() => {
+            generateDraftOnce({ interactive: true }).catch(err => {
+              const draftInfo = $("draftInfo");
+              if (draftInfo) draftInfo.textContent = `调整识别区域后重新生成失败: ${err.message}`;
+            });
+          }, 300);
+        }
+      }
     });
 
     $("imageFile").addEventListener("change", (evt) => {
@@ -1229,7 +2045,14 @@
         const source = (data.reply_result && data.reply_result.generation_source) || "rule";
         const turnId = data.pending_turn_id;
         const ocrFinal = String(data.ocr_text || "").trim();
-        if (ocrFinal) ocrText.value = ocrFinal;
+        if (ocrFinal) {
+          // 只展示聊天内容，过滤掉 [\u6211]: 开头的行（用户自己发的消息）
+          const displayLines = ocrFinal.split('\n').filter(line => {
+            const trimmed = line.trim();
+            return !trimmed.startsWith('[\u6211]:') && !trimmed.startsWith('[\u6211]\uff1a');
+          });
+          ocrText.value = displayLines.join('\n').trim() || ocrFinal;
+        }
         draftInfo.textContent = `草稿状态: 已生成 turn_id=${turnId || "-"}，source=${source}，回复：${reply || "(空)"}`;
         await refresh();
         return true;
@@ -1464,10 +2287,6 @@
     $("openSettingsBtn").addEventListener("click", () => {
       window.open('/admin/settings', '_blank');
     });
-    $("toggleRoiAdjustBtn").addEventListener("click", () => {
-      const panel = $("roiAdjustPanel");
-      panel.style.display = panel.style.display === "none" ? "flex" : "none";
-    });
     $("buildProfileBtn").addEventListener("click", () => openBuildProfileModal(getProfileIdOptional()));
     $("cancelBuildBtn").addEventListener("click", closeBuildProfileModal);
     $("submitBuildBtn").addEventListener("click", async () => {
@@ -1514,6 +2333,153 @@
       .catch((err) => { $("llmInfo").textContent = `模型配置加载失败 - ${err.message}`; });
     drawCanvas();
     refresh();
+
+    $('fabAutoBtn').addEventListener('click', () => {
+      alert('自动模式即将上线，敬请期待！');
+    });
+
+    // ── 用户自身画像模块 ──
+    function openSelfProfileModal() {
+      const modal = $('selfProfileModal');
+      modal.style.display = 'flex';
+      $('selfProfileResultBox').style.display = 'none';
+      $('selfProfileAnalyzeStatus').textContent = '';
+      $('selfProfileSaveStatus').textContent = '';
+    }
+
+    function closeSelfProfileModal() {
+      $('selfProfileModal').style.display = 'none';
+    }
+
+    async function checkSelfProfileOnLoad() {
+      try {
+        const res = await fetch('/self-profile');
+        if (!res.ok) return;
+        const data = await res.json();
+        if (!data.has_profile) {
+          // 延迟 800ms 再弹出，避免页面还没渲染完
+          setTimeout(() => openSelfProfileModal(), 800);
+        }
+      } catch (e) {
+        // 静默失败，不影响主流程
+      }
+    }
+
+    // 图片预览
+    $('selfProfileImageFile').addEventListener('change', (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        const preview = $('selfProfilePreview');
+        preview.src = ev.target.result;
+        preview.style.display = 'block';
+      };
+      reader.readAsDataURL(file);
+    });
+
+    // 开始分析
+    $('selfProfileAnalyzeBtn').addEventListener('click', async () => {
+      const btn = $('selfProfileAnalyzeBtn');
+      const status = $('selfProfileAnalyzeStatus');
+      const files = $('selfProfileImageFile').files;
+      const sourceText = $('selfProfileSourceText').value.trim();
+
+      if (!files.length && !sourceText) {
+        status.textContent = '请上传截图或填写个人资料文本';
+        return;
+      }
+
+      btn.disabled = true;
+      btn.textContent = '分析中...';
+      status.textContent = '正在识别并分析，请稍候（约10-20秒）...';
+      $('selfProfileResultBox').style.display = 'none';
+
+      try {
+        let imageBase64 = null;
+        if (files.length > 0) {
+          // 取第一张图转 base64（多张时合并文本由后端 OCR 处理）
+          imageBase64 = await new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = (e) => resolve(e.target.result);
+            reader.onerror = reject;
+            reader.readAsDataURL(files[0]);
+          });
+        }
+
+        const payload = {
+          display_name: $('selfProfileDisplayName').value.trim() || null,
+          source_text: sourceText || null,
+          image_base64: imageBase64 || null,
+        };
+
+        const res = await fetch('/self-profile/analyze', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || '分析失败');
+
+        // 展示结果
+        const analysisEl = $('selfProfileAnalysisText');
+        analysisEl.textContent = data.analysis_text;
+        analysisEl.contentEditable = 'true';
+        $('selfProfileResultBox').style.display = 'block';
+        status.textContent = '分析完成！可以直接修改点评内容后保存。';
+      } catch (err) {
+        status.textContent = `分析失败: ${err.message}`;
+      } finally {
+        btn.disabled = false;
+        btn.textContent = '🔍 开始分析';
+      }
+    });
+
+    // 保存画像
+    $('selfProfileSaveBtn').addEventListener('click', async () => {
+      const saveBtn = $('selfProfileSaveBtn');
+      const saveStatus = $('selfProfileSaveStatus');
+      const analysisText = $('selfProfileAnalysisText').textContent.trim();
+      if (!analysisText) {
+        saveStatus.textContent = '点评内容不能为空';
+        return;
+      }
+      saveBtn.disabled = true;
+      saveBtn.textContent = '保存中...';
+      try {
+        const res = await fetch('/self-profile/save', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            display_name: $('selfProfileDisplayName').value.trim() || null,
+            analysis_text: analysisText,
+            source_text: $('selfProfileSourceText').value.trim() || null,
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || '保存失败');
+        saveStatus.textContent = '✅ 画像已保存！后续对话将结合你的个人情况。';
+        setTimeout(() => closeSelfProfileModal(), 1500);
+      } catch (err) {
+        saveStatus.textContent = `保存失败: ${err.message}`;
+        saveBtn.disabled = false;
+        saveBtn.textContent = '✅ 保存画像';
+      }
+    });
+
+    // 重新分析
+    $('selfProfileReanalyzeBtn').addEventListener('click', () => {
+      $('selfProfileResultBox').style.display = 'none';
+      $('selfProfileAnalyzeStatus').textContent = '';
+      $('selfProfileSaveStatus').textContent = '';
+    });
+
+    // 跳过按钮
+    $('selfProfileSkipBtn').addEventListener('click', closeSelfProfileModal);
+    $('selfProfileSkipBtn2').addEventListener('click', closeSelfProfileModal);
+
+    // 页面加载时检测是否需要弹出
+    checkSelfProfileOnLoad();
   </script>
 </body>
 </html>

@@ -194,6 +194,21 @@ class SQLiteSessionStore:
             except sqlite3.OperationalError as exc:
                 if "duplicate column name" not in str(exc).lower():
                     raise
+        # 结构化画像字段（v2 新增）
+        structured_cols = [
+            ("personality_tags", "ALTER TABLE profile_dossiers ADD COLUMN personality_tags TEXT"),
+            ("interest_tags",    "ALTER TABLE profile_dossiers ADD COLUMN interest_tags TEXT"),
+            ("comm_style",       "ALTER TABLE profile_dossiers ADD COLUMN comm_style TEXT"),
+            ("risk_notes",       "ALTER TABLE profile_dossiers ADD COLUMN risk_notes TEXT"),
+            ("suggested_strategy", "ALTER TABLE profile_dossiers ADD COLUMN suggested_strategy TEXT"),
+        ]
+        for col_name, sql in structured_cols:
+            if col_name not in existing_cols:
+                try:
+                    conn.execute(sql)
+                except sqlite3.OperationalError as exc:
+                    if "duplicate column name" not in str(exc).lower():
+                        raise
 
     def upsert_contact(self, contact_key: str, contact_name: str | None) -> None:
         now = datetime.now(UTC).isoformat()
@@ -273,19 +288,31 @@ class SQLiteSessionStore:
 
     def mark_feedback(
         self,
+        *,
+        turn_id: int | None = None,
         contact_key: str,
-        feedback: str,
+        rating: int | None = None,
+        note: str | None = None,
+        feedback: str | None = None,
         timestamp: datetime | None = None,
     ) -> None:
         ts = (timestamp or datetime.now(UTC)).isoformat()
+        # 兼容旧接口（feedback 字符串）和新接口（rating + note）
+        feedback_text = feedback or f"rating:{rating}" + (f" note:{note}" if note else "")
         self.upsert_contact(contact_key, None)
+        # 确保 turn_id / rating 列存在（懒迁移）
         with self._connect() as conn:
+            existing = {row[1] for row in conn.execute("PRAGMA table_info(feedback_events)").fetchall()}
+            if "turn_id" not in existing:
+                conn.execute("ALTER TABLE feedback_events ADD COLUMN turn_id INTEGER")
+            if "rating" not in existing:
+                conn.execute("ALTER TABLE feedback_events ADD COLUMN rating INTEGER")
             conn.execute(
                 """
-                INSERT INTO feedback_events(contact_key, feedback, timestamp)
-                VALUES (?, ?, ?)
+                INSERT INTO feedback_events(contact_key, feedback, timestamp, turn_id, rating)
+                VALUES (?, ?, ?, ?, ?)
                 """,
-                (contact_key, feedback, ts),
+                (contact_key, feedback_text, ts, turn_id, rating),
             )
             conn.commit()
 
@@ -597,7 +624,8 @@ class SQLiteSessionStore:
                     SELECT c.contact_key, c.contact_name
                     FROM contacts c
                     JOIN profile_dossiers d ON d.contact_key = c.contact_key
-                    WHERE d.status='ready'
+                    WHERE LOWER(COALESCE(d.status, ''))='ready'
+                       OR LENGTH(TRIM(COALESCE(d.opener_text, ''))) > 0
                     ORDER BY d.updated_at DESC, c.id DESC
                     LIMIT ?
                     """,
@@ -620,6 +648,16 @@ class SQLiteSessionStore:
             }
             for row in rows
         ]
+
+    @staticmethod
+    def _effective_dossier_status(*, status: str | None, opener_text: str | None) -> str:
+        raw = str(status or "").strip().lower()
+        if raw == "ready":
+            return "ready"
+        if str(opener_text or "").strip():
+            # Backward-compat: historical rows may have opener_text but stale status='building'.
+            return "ready"
+        return "building"
 
     def get_turn_by_id(self, turn_id: int) -> dict[str, Any] | None:
         with self._connect() as conn:
@@ -683,16 +721,29 @@ class SQLiteSessionStore:
         opener_text: str | None = None,
         opener_reason: str | None = None,
         status: str | None = None,
+        # 结构化画像字段（v2 新增）
+        personality_tags: list[str] | None = None,
+        interest_tags: list[str] | None = None,
+        comm_style: str | None = None,
+        risk_notes: str | None = None,
+        suggested_strategy: str | None = None,
     ) -> None:
         now = datetime.now(UTC).isoformat()
         status_value = (status or "").strip() or None
         icebreaker_json = json.dumps(icebreaker_items, ensure_ascii=False) if icebreaker_items is not None else None
+        personality_json = json.dumps(personality_tags, ensure_ascii=False) if personality_tags is not None else None
+        interest_json = json.dumps(interest_tags, ensure_ascii=False) if interest_tags is not None else None
         self.upsert_contact(contact_key=contact_key, contact_name=display_name or contact_key)
         with self._connect() as conn:
             conn.execute(
                 """
-                INSERT INTO profile_dossiers(contact_key, display_name, source_text, analysis_text, icebreaker_json, opener_text, opener_reason, status, updated_at)
-                VALUES(?, ?, ?, ?, ?, ?, ?, COALESCE(?, 'building'), ?)
+                INSERT INTO profile_dossiers(
+                    contact_key, display_name, source_text, analysis_text,
+                    icebreaker_json, opener_text, opener_reason, status,
+                    personality_tags, interest_tags, comm_style, risk_notes, suggested_strategy,
+                    updated_at
+                )
+                VALUES(?, ?, ?, ?, ?, ?, ?, COALESCE(?, 'building'), ?, ?, ?, ?, ?, ?)
                 ON CONFLICT(contact_key) DO UPDATE SET
                     display_name=COALESCE(excluded.display_name, profile_dossiers.display_name),
                     source_text=COALESCE(excluded.source_text, profile_dossiers.source_text),
@@ -701,6 +752,11 @@ class SQLiteSessionStore:
                     opener_text=COALESCE(excluded.opener_text, profile_dossiers.opener_text),
                     opener_reason=COALESCE(excluded.opener_reason, profile_dossiers.opener_reason),
                     status=COALESCE(excluded.status, profile_dossiers.status),
+                    personality_tags=COALESCE(excluded.personality_tags, profile_dossiers.personality_tags),
+                    interest_tags=COALESCE(excluded.interest_tags, profile_dossiers.interest_tags),
+                    comm_style=COALESCE(excluded.comm_style, profile_dossiers.comm_style),
+                    risk_notes=COALESCE(excluded.risk_notes, profile_dossiers.risk_notes),
+                    suggested_strategy=COALESCE(excluded.suggested_strategy, profile_dossiers.suggested_strategy),
                     updated_at=excluded.updated_at
                 """,
                 (
@@ -712,6 +768,11 @@ class SQLiteSessionStore:
                     opener_text,
                     opener_reason,
                     status_value,
+                    personality_json,
+                    interest_json,
+                    comm_style,
+                    risk_notes,
+                    suggested_strategy,
                     now,
                 ),
             )
@@ -721,7 +782,9 @@ class SQLiteSessionStore:
         with self._connect() as conn:
             row = conn.execute(
                 """
-                SELECT contact_key, display_name, source_text, analysis_text, icebreaker_json, opener_text, opener_reason, status, updated_at
+                SELECT contact_key, display_name, source_text, analysis_text,
+                       icebreaker_json, opener_text, opener_reason, status, updated_at,
+                       personality_tags, interest_tags, comm_style, risk_notes, suggested_strategy
                 FROM profile_dossiers
                 WHERE contact_key=?
                 LIMIT 1
@@ -745,6 +808,14 @@ class SQLiteSessionStore:
                             icebreakers.append({"draft": draft, "reason": reason})
             except Exception:
                 icebreakers = []
+
+        def _load_json_list(raw: str) -> list[str]:
+            try:
+                v = json.loads(raw)
+                return v if isinstance(v, list) else []
+            except Exception:
+                return []
+
         return {
             "profile_id": str(row["contact_key"]),
             "display_name": str(row["display_name"] or row["contact_key"]),
@@ -753,15 +824,24 @@ class SQLiteSessionStore:
             "icebreakers": icebreakers,
             "opener_text": str(row["opener_text"] or ""),
             "opener_reason": str(row["opener_reason"] or ""),
-            "status": str(row["status"] or "building"),
+            "status": self._effective_dossier_status(
+                status=str(row["status"] or ""),
+                opener_text=str(row["opener_text"] or ""),
+            ),
             "updated_at": str(row["updated_at"] or ""),
+            # 结构化画像字段
+            "personality_tags": _load_json_list(str(row["personality_tags"] or "")),
+            "interest_tags": _load_json_list(str(row["interest_tags"] or "")),
+            "comm_style": str(row["comm_style"] or ""),
+            "risk_notes": str(row["risk_notes"] or ""),
+            "suggested_strategy": str(row["suggested_strategy"] or ""),
         }
 
     def list_profile_dossiers(self, *, limit: int = 200) -> list[dict[str, Any]]:
         with self._connect() as conn:
             rows = conn.execute(
                 """
-                SELECT contact_key, display_name, analysis_text, status, updated_at
+                SELECT contact_key, display_name, analysis_text, status, opener_text, updated_at
                 FROM profile_dossiers
                 ORDER BY updated_at DESC, id DESC
                 LIMIT ?
@@ -773,7 +853,10 @@ class SQLiteSessionStore:
                 "profile_id": str(row["contact_key"]),
                 "display_name": str(row["display_name"] or row["contact_key"]),
                 "analysis_preview": str(row["analysis_text"] or "")[:180],
-                "status": str(row["status"] or "building"),
+                "status": self._effective_dossier_status(
+                    status=str(row["status"] or ""),
+                    opener_text=str(row["opener_text"] or ""),
+                ),
                 "updated_at": str(row["updated_at"] or ""),
             }
             for row in rows
@@ -782,12 +865,16 @@ class SQLiteSessionStore:
     def is_profile_ready(self, *, contact_key: str) -> bool:
         with self._connect() as conn:
             row = conn.execute(
-                "SELECT status FROM profile_dossiers WHERE contact_key=? LIMIT 1",
+                "SELECT status, opener_text FROM profile_dossiers WHERE contact_key=? LIMIT 1",
                 (contact_key,),
             ).fetchone()
         if row is None:
             return False
-        return str(row["status"] or "").strip().lower() == "ready"
+        status = self._effective_dossier_status(
+            status=str(row["status"] or ""),
+            opener_text=str(row["opener_text"] or ""),
+        )
+        return status == "ready"
 
     def rename_contact_key(self, *, old_key: str, new_key: str) -> None:
         old_key = old_key.strip()

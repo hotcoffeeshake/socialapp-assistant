@@ -20,6 +20,7 @@ config/vision_runtime.json
 config/roi_profiles.json
 config/knowledge/
 config/learning_guides/
+config/self_profile.json
 config/secret.local.json
 config/secret.zai.json
 config/secret*.json
@@ -28,3 +29,9 @@ config/secret*.json
 *.png
 *.jpg
 *.jpeg
+
+# ---- Frontend / generated artifacts ----
+node_modules/
+output/
+*.mp4
+*.zip
