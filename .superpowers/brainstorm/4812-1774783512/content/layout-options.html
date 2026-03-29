@@ -1,0 +1,85 @@
+<h2>选择整体信息架构</h2>
+<p class="subtitle">两种方案都遵循 DESIGN.md 的高对比、粗描边、零圆角、复古窗口感，只是组织方式不同。</p>
+
+<div class="cards">
+  <div class="card" data-choice="workbench" onclick="toggleSelect(this)">
+    <div class="card-image">
+      <div style="background:#fcf9f2;border:3px solid #1c1c18;padding:14px;box-shadow:6px 6px 0 #1c1c18;">
+        <div style="display:flex;justify-content:space-between;align-items:center;background:#ebe8e1;border:3px solid #1c1c18;padding:8px 10px;font:700 12px/1.2 sans-serif;text-transform:uppercase;">
+          <span>Social Assistant Archive</span>
+          <span>Session 03</span>
+        </div>
+        <div style="display:grid;grid-template-columns:220px 1fr;gap:12px;margin-top:12px;">
+          <div style="display:grid;gap:10px;">
+            <div style="background:#fff;border:3px solid #1c1c18;padding:10px;">
+              <div style="font:700 11px/1.2 sans-serif;text-transform:uppercase;margin-bottom:8px;">Folders</div>
+              <div style="background:#ffb8af;border:2px solid #1c1c18;padding:8px;margin-bottom:8px;">Config Desk</div>
+              <div style="background:#ebe8e1;border:2px solid #1c1c18;padding:8px;margin-bottom:8px;">Review Queue</div>
+              <div style="background:#ebe8e1;border:2px solid #1c1c18;padding:8px;">Knowledge Vault</div>
+            </div>
+            <div style="background:#ebe8e1;border:3px solid #1c1c18;padding:10px;min-height:90px;">
+              <div style="font:700 11px/1.2 sans-serif;text-transform:uppercase;margin-bottom:8px;">Signals</div>
+              <div style="background:#fff;border:2px solid #1c1c18;padding:8px;">3 pending approvals</div>
+            </div>
+          </div>
+          <div style="display:grid;gap:12px;">
+            <div style="background:#fff;border:3px solid #1c1c18;padding:10px;min-height:120px;">
+              <div style="display:flex;justify-content:space-between;font:700 11px/1.2 sans-serif;text-transform:uppercase;margin-bottom:8px;">
+                <span>Active Folder</span>
+                <span>Config Desk</span>
+              </div>
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+                <div style="background:#ebe8e1;border:2px solid #1c1c18;padding:12px;height:86px;"></div>
+                <div style="background:#ebe8e1;border:2px solid #1c1c18;padding:12px;height:86px;"></div>
+              </div>
+            </div>
+            <div style="background:#fff;border:3px solid #1c1c18;padding:10px;min-height:96px;">
+              <div style="font:700 11px/1.2 sans-serif;text-transform:uppercase;margin-bottom:8px;">Operator Notes</div>
+              <div style="background:#ffb8af;border:2px solid #1c1c18;padding:10px;height:48px;"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="card-body">
+      <h3>A. 档案夹工作台</h3>
+      <p>把配置、审批、知识库都视为同一套“档案系统”的不同抽屉。更有产品气质，也最贴合 DESIGN.md。</p>
+    </div>
+  </div>
+
+  <div class="card" data-choice="console" onclick="toggleSelect(this)">
+    <div class="card-image">
+      <div style="background:#fcf9f2;border:3px solid #1c1c18;padding:14px;box-shadow:6px 6px 0 #1c1c18;">
+        <div style="display:flex;gap:10px;align-items:center;background:#ebe8e1;border:3px solid #1c1c18;padding:8px 10px;font:700 12px/1.2 sans-serif;text-transform:uppercase;">
+          <span style="width:12px;height:12px;border:2px solid #1c1c18;background:#ffb8af;display:inline-block;"></span>
+          <span>Operator Console</span>
+        </div>
+        <div style="display:grid;grid-template-columns:1.2fr 0.8fr;gap:12px;margin-top:12px;">
+          <div style="background:#fff;border:3px solid #1c1c18;padding:10px;">
+            <div style="font:700 11px/1.2 sans-serif;text-transform:uppercase;margin-bottom:8px;">Live Queue</div>
+            <div style="background:#ebe8e1;border:2px solid #1c1c18;padding:8px;margin-bottom:8px;height:52px;"></div>
+            <div style="background:#ffb8af;border:2px solid #1c1c18;padding:8px;margin-bottom:8px;height:52px;"></div>
+            <div style="background:#ebe8e1;border:2px solid #1c1c18;padding:8px;height:52px;"></div>
+          </div>
+          <div style="display:grid;gap:12px;">
+            <div style="background:#fff;border:3px solid #1c1c18;padding:10px;min-height:114px;">
+              <div style="font:700 11px/1.2 sans-serif;text-transform:uppercase;margin-bottom:8px;">Inspector</div>
+              <div style="background:#ebe8e1;border:2px solid #1c1c18;height:66px;"></div>
+            </div>
+            <div style="background:#fff;border:3px solid #1c1c18;padding:10px;min-height:114px;">
+              <div style="font:700 11px/1.2 sans-serif;text-transform:uppercase;margin-bottom:8px;">Quick Actions</div>
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+                <div style="background:#ffb8af;border:2px solid #1c1c18;height:36px;"></div>
+                <div style="background:#1c1c18;border:2px solid #1c1c18;height:36px;"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="card-body">
+      <h3>B. 分栏操作台</h3>
+      <p>更像专业控制台，效率导向更强。审批页会很顺手，但配置页需要被“控制台化”，整体叙事感稍弱。</p>
+    </div>
+  </div>
+</div>

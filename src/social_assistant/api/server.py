@@ -13,6 +13,7 @@ import uuid
 from typing import Annotated, Protocol
 from fastapi import Body, FastAPI, File, Form, HTTPException, Query, UploadFile
 from fastapi.responses import HTMLResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from social_assistant.adapters.screen_android import AndroidScreenAdapter, PaddleOCRService
@@ -938,6 +939,13 @@ def create_app(
     roi_config_path: Path = Path("config/roi_profiles.json"),
 ) -> FastAPI:
     app = FastAPI(title="Social Assistant Approval API", version="0.1.0")
+    ui_dir = Path(__file__).resolve().parent.parent / "ui"
+    ui_dist_dir = Path(__file__).resolve().parent.parent / "ui_dist"
+    ui_assets_dir = ui_dist_dir / "assets"
+    ui_index_path = ui_dist_dir / "index.html"
+
+    if ui_assets_dir.exists():
+        app.mount("/assets", StaticFiles(directory=ui_assets_dir), name="ui-assets")
 
     sessions = create_session_store(db_path=db_path, backend=storage_backend)
     guide_service = LearningGuideService(guide_dir=guide_dir)
@@ -987,26 +995,26 @@ def create_app(
         except Exception as exc:
             raise HTTPException(status_code=400, detail="invalid image_base64 payload") from exc
 
+    def render_ui_entry(legacy_name: str) -> str:
+        if ui_index_path.exists():
+            return ui_index_path.read_text(encoding="utf-8")
+
+        legacy_page = ui_dir / legacy_name
+        if not legacy_page.exists():
+            raise HTTPException(status_code=404, detail=f"{legacy_name} page not found")
+        return legacy_page.read_text(encoding="utf-8")
+
     @app.get("/console", response_class=HTMLResponse)
     def console() -> str:
-        page = Path(__file__).resolve().parent.parent / "ui" / "approvals.html"
-        if not page.exists():
-            raise HTTPException(status_code=404, detail="console page not found")
-        return page.read_text(encoding="utf-8")
+        return render_ui_entry("approvals.html")
 
     @app.get("/admin/llm", response_class=HTMLResponse)
     def llm_admin() -> str:
-        page = Path(__file__).resolve().parent.parent / "ui" / "llm_admin.html"
-        if not page.exists():
-            raise HTTPException(status_code=404, detail="llm admin page not found")
-        return page.read_text(encoding="utf-8")
+        return render_ui_entry("llm_admin.html")
 
     @app.get("/admin/settings", response_class=HTMLResponse)
     def settings_admin() -> str:
-        page = Path(__file__).resolve().parent.parent / "ui" / "llm_admin.html"
-        if not page.exists():
-            raise HTTPException(status_code=404, detail="settings page not found")
-        return page.read_text(encoding="utf-8")
+        return render_ui_entry("llm_admin.html")
 
     @app.get("/settings/llm")
     def get_llm_settings() -> dict[str, object]:

@@ -1,0 +1,12 @@
+:root {
+  color-scheme: light;
+  --bg: #fcf9f2;
+  --surface: #ffffff;
+  --surface-muted: #ebe8e1;
+  --accent: #ffb8af;
+  --ink: #1c1c18;
+  --ink-soft: #4a4a43;
+  --border-heavy: 3px;
+  --border-normal: 2px;
+  --shadow-offset: 4px;
+}

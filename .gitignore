@@ -32,6 +32,12 @@ config/secret*.json
 
 # ---- Frontend / generated artifacts ----
 node_modules/
+frontend/node_modules/
+src/social_assistant/ui_dist/
 output/
 *.mp4
 *.zip
+
+docs/
+
+DESIGN.md
