@@ -4,7 +4,7 @@
   ],
   "approval_mode": "B",
   "mode_b_auto_send_enabled": false,
-  "poll_interval_seconds": 15,
+  "poll_interval_seconds": 60,
   "auto_fill_on_trigger": true,
   "dry_run": false,
   "use_adb_keyboard": true,

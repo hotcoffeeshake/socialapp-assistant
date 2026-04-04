@@ -1,9 +1,11 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:http/http.dart' as http;
 
 class ApiClient {
   ApiClient({String? baseUrl}) : baseUrl = baseUrl ?? 'http://127.0.0.1:8010';
 
+  static const Duration _requestTimeout = Duration(seconds: 12);
   String baseUrl;
 
   Uri _u(String path, [Map<String, String>? q]) =>
@@ -11,30 +13,35 @@ class ApiClient {
 
   Future<Map<String, dynamic>> _get(String path,
       [Map<String, String>? q]) async {
-    final r = await http.get(_u(path, q));
+    final r = await http.get(_u(path, q)).timeout(_requestTimeout);
     _ok(r);
     return jsonDecode(r.body) as Map<String, dynamic>;
   }
 
   Future<Map<String, dynamic>> _post(String path,
       [Map<String, dynamic>? body]) async {
-    final r = await http.post(_u(path),
-        headers: {'Content-Type': 'application/json'},
-        body: jsonEncode(body ?? {}));
+    final r = await http
+        .post(_u(path),
+            headers: {'Content-Type': 'application/json'},
+            body: jsonEncode(body ?? {}))
+        .timeout(_requestTimeout);
     _ok(r);
     return jsonDecode(r.body) as Map<String, dynamic>;
   }
 
   Future<Map<String, dynamic>> _put(
       String path, Map<String, dynamic> body) async {
-    final r = await http.put(_u(path),
-        headers: {'Content-Type': 'application/json'}, body: jsonEncode(body));
+    final r = await http
+        .put(_u(path),
+            headers: {'Content-Type': 'application/json'},
+            body: jsonEncode(body))
+        .timeout(_requestTimeout);
     _ok(r);
     return jsonDecode(r.body) as Map<String, dynamic>;
   }
 
   Future<Map<String, dynamic>> _delete(String path) async {
-    final r = await http.delete(_u(path));
+    final r = await http.delete(_u(path)).timeout(_requestTimeout);
     _ok(r);
     return jsonDecode(r.body) as Map<String, dynamic>;
   }
@@ -46,8 +53,12 @@ class ApiClient {
   }
 
   Future<bool> ping() async {
-    final r = await http.get(_u('/healthz'));
-    return r.statusCode >= 200 && r.statusCode < 300;
+    try {
+      final r = await http.get(_u('/healthz')).timeout(_requestTimeout);
+      return r.statusCode >= 200 && r.statusCode < 300;
+    } catch (_) {
+      return false;
+    }
   }
 
   // ── Settings ──────────────────────────────────────────────
@@ -74,9 +85,8 @@ class ApiClient {
               'approval_status':
                   (item['approval_status'] ?? item['status'] ?? 'pending')
                       .toString(),
-              'status':
-                  (item['status'] ?? item['approval_status'] ?? 'pending')
-                      .toString(),
+              'status': (item['status'] ?? item['approval_status'] ?? 'pending')
+                  .toString(),
             })
         .toList();
   }
@@ -89,7 +99,8 @@ class ApiClient {
       _get('/approvals', {
         'limit': '$limit',
         'cleanup_stale': cleanupStale ? 'true' : 'false',
-        if ((profileId ?? '').trim().isNotEmpty) 'profile_id': profileId!.trim(),
+        if ((profileId ?? '').trim().isNotEmpty)
+          'profile_id': profileId!.trim(),
       });
 
   Future<Map<String, dynamic>> approve(int turnId,
@@ -138,7 +149,8 @@ class ApiClient {
       _post('/coach/review', {
         'profile_id': profileId.trim(),
         if (turnId != null && turnId > 0) 'turn_id': turnId,
-        if ((userTopic ?? '').trim().isNotEmpty) 'user_topic': userTopic!.trim(),
+        if ((userTopic ?? '').trim().isNotEmpty)
+          'user_topic': userTopic!.trim(),
       });
 
   // ── Drafts ────────────────────────────────────────────────
@@ -204,8 +216,8 @@ class ApiClient {
       if (path.isEmpty) continue;
       req.files.add(await http.MultipartFile.fromPath('images', path));
     }
-    final streamed = await req.send();
-    final text = await streamed.stream.bytesToString();
+    final streamed = await req.send().timeout(_requestTimeout);
+    final text = await streamed.stream.bytesToString().timeout(_requestTimeout);
     if (streamed.statusCode < 200 || streamed.statusCode >= 300) {
       throw Exception('HTTP ${streamed.statusCode}: $text');
     }

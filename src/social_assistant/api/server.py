@@ -793,7 +793,7 @@ def _default_android_settings() -> dict[str, object]:
         ],
         "approval_mode": "A",
         "mode_b_auto_send_enabled": False,
-        "poll_interval_seconds": 10,
+        "poll_interval_seconds": 60,
         "auto_fill_on_trigger": True,
         "dry_run": False,
         "use_adb_keyboard": True,
@@ -1736,7 +1736,7 @@ def create_app(
             ]
         merged["approval_mode"] = _parse_approval_mode(str(merged.get("approval_mode") or "A"))
         merged["mode_b_auto_send_enabled"] = bool(merged.get("mode_b_auto_send_enabled"))
-        merged["poll_interval_seconds"] = int(merged.get("poll_interval_seconds") or 10)
+        merged["poll_interval_seconds"] = int(merged.get("poll_interval_seconds") or 60)
         merged["auto_fill_on_trigger"] = bool(merged.get("auto_fill_on_trigger"))
         merged["dry_run"] = bool(merged.get("dry_run"))
         merged["use_adb_keyboard"] = bool(merged.get("use_adb_keyboard"))
@@ -2422,7 +2422,7 @@ def create_app(
         cfg = load_android_settings()
         package_name = (payload.package_name or "").strip() or str(cfg.get("watch_packages", [""])[0] if cfg.get("watch_packages") else "")
         profile_id = (payload.profile_id or "").strip() or "android_unknown"
-        interval = int(cfg.get("poll_interval_seconds") or 10)
+        interval = int(cfg.get("poll_interval_seconds") or 60)
 
         # Stop existing thread if running
         if _poll_state["running"]:
@@ -2448,7 +2448,7 @@ def create_app(
             while not _poll_stop_event.is_set():
                 try:
                     cfg2 = load_android_settings()
-                    interval2 = int(cfg2.get("poll_interval_seconds") or 10)
+                    interval2 = int(cfg2.get("poll_interval_seconds") or 60)
                     pkg = str(_poll_state.get("package_name") or "")
                     pid = str(_poll_state.get("profile_id") or "android_unknown")
                     approval_mode = _parse_approval_mode(str(cfg2.get("approval_mode") or "A"))
@@ -2491,14 +2491,30 @@ def create_app(
                         latest_spk = "system"
                     logger.info("poll tick: spk=%r msg=%.40s last=%.40s", latest_spk, latest_msg, _last_seen_message or "")
 
-                    if not latest_msg or latest_spk != "other":
-                        # Latest message is from self or system — reset seen state
-                        if latest_spk in ("self", "system"):
-                            _last_seen_message = None
+                    if not latest_msg:
+                        _poll_stop_event.wait(interval2)
+                        continue
+
+                    if latest_spk != "other":
+                        # Keep last handled incoming marker.
+                        # Otherwise switching between apps can clear state and
+                        # cause the same incoming message to be regenerated.
                         _poll_stop_event.wait(interval2)
                         continue
 
                     # latest_spk == "other": ball is in our court
+                    # Guard by persisted turn history to survive process restarts.
+                    last_incoming = sessions.latest_incoming_text(pid) or ""
+                    last_latest_msg = _extract_last_visible_line(last_incoming)
+                    if (
+                        len(_normalize_text_for_compare(latest_msg)) >= 4
+                        and _normalize_text_for_compare(last_latest_msg) == _normalize_text_for_compare(latest_msg)
+                    ):
+                        _last_seen_message = latest_msg
+                        _poll_state["last_message"] = latest_msg
+                        _poll_stop_event.wait(interval2)
+                        continue
+
                     # Skip only if we already generated a draft AND successfully filled for this exact message
                     already_handled = latest_msg == _last_seen_message
                     if already_handled:

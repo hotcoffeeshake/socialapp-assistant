@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import base64
 from dataclasses import dataclass
 import re
 import subprocess
@@ -230,6 +231,14 @@ class AndroidWatcher:
                 result.append(ch)
         return "".join(result)
 
+    def _wait_for_ime(self, ime_id: str, *, timeout_seconds: float = 1.6) -> bool:
+        deadline = time.time() + max(0.2, timeout_seconds)
+        while time.time() < deadline:
+            if self._current_ime() == ime_id:
+                return True
+            time.sleep(0.08)
+        return self._current_ime() == ime_id
+
     def read_state(
         self,
         *,
@@ -271,33 +280,80 @@ class AndroidWatcher:
         self._run(["shell", "input", "keyevent", "KEYCODE_DEL"], check=False)
         time.sleep(0.1)
 
-    def _read_edittext_content(self) -> str | None:
+    def _read_edittext_content(self, *, retries: int = 2, delay_seconds: float = 0.08) -> str | None:
         """Read text currently in the focused/first EditText via uiautomator dump."""
-        xml_text = self._dump_ui_xml()
-        if not xml_text:
-            return None
-        try:
-            root = ET.fromstring(xml_text)
-        except ET.ParseError:
-            return None
-        for node in root.iter("node"):
-            klass = (node.attrib.get("class") or "").lower()
-            if "edittext" in klass:
-                return node.attrib.get("text") or ""
+        loops = max(1, retries)
+        for idx in range(loops):
+            xml_text = self._dump_ui_xml()
+            if xml_text:
+                try:
+                    root = ET.fromstring(xml_text)
+                except ET.ParseError:
+                    root = None
+                if root is not None:
+                    for node in root.iter("node"):
+                        klass = (node.attrib.get("class") or "").lower()
+                        if "edittext" in klass:
+                            return node.attrib.get("text") or ""
+            if idx < loops - 1:
+                time.sleep(max(0.02, delay_seconds))
         return None
+
+    def _broadcast_adb_keyboard(self, action: str, *, msg: str | None = None) -> tuple[bool, str]:
+        args = ["shell", "am", "broadcast", "-a", action]
+        if msg is not None:
+            args.extend(["--es", "msg", msg])
+        proc = self._run(args, check=False)
+        out = self._decode(proc)
+        ok = proc.returncode == 0 and "broadcast completed" in out.lower()
+        return ok, out
+
+    def _clear_input_for_fill(self) -> None:
+        # Soul occasionally ignores a single CTRL_A+DEL; do two passes.
+        for _ in range(2):
+            self._run(["shell", "input", "keyevent", "KEYCODE_CTRL_A"], check=False)
+            time.sleep(0.08)
+            self._run(["shell", "input", "keyevent", "KEYCODE_DEL"], check=False)
+            time.sleep(0.08)
+        if self._current_ime() == self.adbk_ime_id:
+            self._broadcast_adb_keyboard("ADB_CLEAR_TEXT")
+            time.sleep(0.1)
+
+    def _verify_payload_written(self, payload: str, *, timeout_seconds: float = 1.2) -> tuple[bool, str | None]:
+        if not payload:
+            return False, None
+        token = payload if len(payload) <= 4 else payload[:10]
+        deadline = time.time() + max(0.2, timeout_seconds)
+        last_actual: str | None = None
+        while time.time() < deadline:
+            actual = self._read_edittext_content(retries=2, delay_seconds=0.06)
+            if actual is not None:
+                last_actual = actual
+                # Require payload to be at the start to avoid stale-prefix concat.
+                if actual.startswith(token):
+                    return True, actual
+            time.sleep(0.1)
+        return False, last_actual
+
+    def _restore_ime(self, restore_ime_to: str | None) -> None:
+        target = (
+            restore_ime_to
+            if restore_ime_to
+            else self._last_user_ime
+            if self._last_user_ime
+            else self._find_user_ime()
+        )
+        if target and target != self.adbk_ime_id:
+            self._run(["shell", "ime", "set", target], check=False)
+            time.sleep(0.12)
 
     def fill_input(self, text: str) -> bool:
         payload = text.strip()
         if not payload:
             return False
-        # Step 1: tap and focus EditText with CURRENT (user's) IME, then clear.
+        # Step 1: tap and focus EditText with CURRENT (user's) IME.
         self._tap_probable_input()
-        time.sleep(0.4)
-        # Select-all + DEL to clear stale content while the user's IME is still active.
-        self._run(["shell", "input", "keyevent", "KEYCODE_CTRL_A"], check=False)
-        time.sleep(0.15)
-        self._run(["shell", "input", "keyevent", "KEYCODE_DEL"], check=False)
-        time.sleep(0.2)
+        time.sleep(0.25)
         errors: list[str] = []
         prev_ime = self._current_ime()
         if prev_ime is not None and prev_ime != self.adbk_ime_id:
@@ -308,65 +364,61 @@ class AndroidWatcher:
             self._run(["shell", "ime", "enable", self.adbk_ime_id], check=False)
             ime_proc = self._run(["shell", "ime", "set", self.adbk_ime_id], check=False)
             ime_out = self._decode(ime_proc)
-            ime_ok = ime_proc.returncode == 0 and "unknown id" not in ime_out.lower() and "not found" not in ime_out.lower()
+            ime_ok = (
+                ime_proc.returncode == 0
+                and "unknown id" not in ime_out.lower()
+                and "not found" not in ime_out.lower()
+                and self._wait_for_ime(self.adbk_ime_id)
+            )
             if ime_ok:
                 if prev_ime and prev_ime != self.adbk_ime_id:
                     restore_ime_to = prev_ime
-                # Re-tap to restore EditText focus after IME switch, then broadcast.
-                time.sleep(0.3)
-                self._tap_probable_input()
-                time.sleep(0.25)
-                # Broadcast text via ADB Keyboard.
-                bc_proc = self._run(
-                    ["shell", "am", "broadcast", "-a", "ADB_INPUT_TEXT", "--es", "msg", payload],
-                    check=False,
-                )
-                bc_out = self._decode(bc_proc)
-                bc_ok = bc_proc.returncode == 0 and "broadcast completed" in bc_out.lower()
-                if bc_ok:
-                    # Verify text actually appeared in EditText.
-                    time.sleep(0.25)
-                    actual = self._read_edittext_content()
-                    verified = actual is not None and payload[:10] in actual
-                    target = (
-                        restore_ime_to
-                        if restore_ime_to
-                        else self._last_user_ime
-                        if self._last_user_ime
-                        else self._find_user_ime()
-                    )
-                    if target:
-                        self._run(["shell", "ime", "set", target], check=False)
-                        time.sleep(0.15)
-                    if verified:
-                        return True
-                    if actual is None:
-                        errors.append("no_edittext_found")
-                    else:
-                        errors.append(f"adb_keyboard_text_not_verified: edittext={actual!r:.60}")
-                else:
-                    errors.append(f"adb_keyboard_broadcast_failed: {bc_out.strip()[:180]}")
+                payload_b64 = base64.b64encode(payload.encode("utf-8")).decode("ascii")
+                strategies: list[tuple[str, str]] = [
+                    ("ADB_INPUT_B64", payload_b64),
+                    ("ADB_INPUT_TEXT", payload),
+                ]
+                for action, msg in strategies:
+                    for _ in range(2):
+                        # Re-tap to restore EditText focus after IME switch.
+                        self._tap_probable_input()
+                        time.sleep(0.18)
+                        self._clear_input_for_fill()
+                        ok, out = self._broadcast_adb_keyboard(action, msg=msg)
+                        if not ok:
+                            errors.append(f"{action.lower()}_broadcast_failed: {out.strip()[:180]}")
+                            continue
+                        verified, actual = self._verify_payload_written(payload)
+                        if verified:
+                            self._restore_ime(restore_ime_to)
+                            return True
+                        if actual is None:
+                            errors.append("no_edittext_found")
+                        else:
+                            errors.append(f"adb_keyboard_text_not_verified: edittext={actual!r:.60}")
             else:
                 errors.append(f"adb_keyboard_ime_set_failed: {ime_out.strip()[:180]}")
 
+        # Last-resort fallback for environments without ADB Keyboard reliability.
+        self._tap_probable_input()
+        time.sleep(0.16)
+        self._clear_input_for_fill()
         escaped = self._escape_for_adb_input(payload)
         proc = self._run(["shell", "input", "text", escaped], check=False)
-        target = (
-            restore_ime_to
-            if restore_ime_to
-            else self._last_user_ime
-            if self._last_user_ime
-            else self._find_user_ime()
-        )
-        if target:
-            self._run(["shell", "ime", "set", target], check=False)
-            time.sleep(0.15)
+        self._restore_ime(restore_ime_to)
         out = self._decode(proc).strip()[:200]
         if "NullPointerException" in out or "null array" in out:
             errors.append("no_edittext_found")
             raise RuntimeError("; ".join(errors))
         if proc.returncode == 0:
-            return True
+            verified, actual = self._verify_payload_written(payload, timeout_seconds=0.8)
+            if verified:
+                return True
+            if actual is None:
+                errors.append("no_edittext_found")
+            else:
+                errors.append(f"adb_input_text_not_verified: edittext={actual!r:.60}")
+            raise RuntimeError("; ".join(errors))
         errors.append(f"adb_input_text_failed: {out}")
         raise RuntimeError("; ".join(errors) if errors else "failed to fill input text")
 

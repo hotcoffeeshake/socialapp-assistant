@@ -1,10 +1,13 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:image_picker/image_picker.dart';
 import 'api/api_client.dart';
+import 'native/native_bridge.dart';
 
 // ── Colours ───────────────────────────────────────────────────────────────────
 class C {
@@ -90,6 +93,7 @@ ThemeData buildTheme() {
 // ── Entry ─────────────────────────────────────────────────────────────────────
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await AppNotificationCenter.instance.init();
   await SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
   SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(
     statusBarColor: Colors.transparent,
@@ -118,11 +122,15 @@ class Shell extends StatefulWidget {
   State<Shell> createState() => _ShellState();
 }
 
-class _ShellState extends State<Shell> {
+class _ShellState extends State<Shell> with WidgetsBindingObserver {
   int _idx = 0;
   int _pendingCount = 0;
   final _api = ApiClient();
   bool _selfOnboardingChecked = false;
+  Timer? _approvalNotifyTimer;
+  int _lastSeenPendingTurnId = 0;
+  bool _notifyBaselineReady = false;
+  bool _useForegroundApprovalPolling = true;
 
   void _updateBadge(int count) {
     if (mounted) setState(() => _pendingCount = count);
@@ -131,9 +139,159 @@ class _ShellState extends State<Shell> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    AppNotificationCenter.instance.jumpTarget
+        .addListener(_handleNotificationJump);
+    _bootstrapNotificationBridge();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _checkSelfOnboarding();
     });
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _approvalNotifyTimer?.cancel();
+    AppNotificationCenter.instance.jumpTarget
+        .removeListener(_handleNotificationJump);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _consumeNativePendingJump();
+    }
+  }
+
+  void _handleNotificationJump() {
+    final target = AppNotificationCenter.instance.jumpTarget.value;
+    if (target == null || !mounted) return;
+    setState(() => _idx = 0);
+  }
+
+  void _startApprovalNotificationPolling() {
+    if (!_useForegroundApprovalPolling) return;
+    _approvalNotifyTimer?.cancel();
+    _pollAndNotifyModeBDrafts();
+    _approvalNotifyTimer = Timer.periodic(const Duration(seconds: 12), (_) {
+      _pollAndNotifyModeBDrafts();
+    });
+  }
+
+  Future<void> _bootstrapNotificationBridge() async {
+    await _syncNativeSettingsFromBackend();
+    try {
+      final enabled = await NativeBridge.isNotificationAccessEnabled();
+      _useForegroundApprovalPolling = !enabled;
+    } catch (_) {
+      _useForegroundApprovalPolling = true;
+    }
+    if (!mounted) return;
+    if (_useForegroundApprovalPolling) {
+      _startApprovalNotificationPolling();
+    } else {
+      _approvalNotifyTimer?.cancel();
+    }
+    await _consumeNativePendingJump();
+  }
+
+  Future<void> _consumeNativePendingJump() async {
+    try {
+      final map = await NativeBridge.consumePendingApprovalJumpTarget();
+      final target = ApprovalJumpTarget.fromMap(map);
+      if (target != null) {
+        AppNotificationCenter.instance.jumpTarget.value = target;
+      }
+    } catch (_) {
+      // no-op
+    }
+  }
+
+  Future<void> _syncNativeSettingsFromBackend() async {
+    try {
+      final settings = await _api.getSettings();
+      final watchRaw =
+          (settings['watch_packages'] as List?) ?? const <dynamic>[];
+      final watchPackages =
+          watchRaw.map((e) => '$e'.trim()).where((e) => e.isNotEmpty).toList();
+      final rawInterval = settings['poll_interval_seconds'];
+      final interval = rawInterval is num
+          ? rawInterval.toInt()
+          : int.tryParse('${rawInterval ?? ''}') ?? 60;
+      final mode = (settings['approval_mode'] ?? 'B').toString().trim();
+      await NativeBridge.syncSettings(
+        backendBaseUrl: _api.baseUrl,
+        watchPackages: watchPackages,
+        pollIntervalSeconds: interval.clamp(1, 3600).toInt(),
+        approvalMode: mode,
+      );
+    } catch (_) {
+      // best-effort sync
+    }
+  }
+
+  Future<void> _pollAndNotifyModeBDrafts() async {
+    if (!_useForegroundApprovalPolling) return;
+    try {
+      final settings = await _api.getSettings();
+      final modeRaw = (settings['approval_mode'] ?? 'A').toString().trim();
+      final isModeB =
+          modeRaw.toUpperCase() == 'B' || modeRaw.toLowerCase() == 'mode_b';
+      if (!isModeB) {
+        _notifyBaselineReady = false;
+        _lastSeenPendingTurnId = 0;
+        return;
+      }
+      final data = await _api.listApprovals(limit: 200, cleanupStale: false);
+      final itemsRaw = (data['items'] as List?) ?? const <dynamic>[];
+      final items = itemsRaw
+          .whereType<Map>()
+          .map((e) => e.cast<String, dynamic>())
+          .toList();
+      if (items.isEmpty) {
+        _notifyBaselineReady = true;
+        _lastSeenPendingTurnId = 0;
+        return;
+      }
+      int latestTurnId = 0;
+      Map<String, dynamic>? latestItem;
+      for (final item in items) {
+        final tid = item['turn_id'] is int
+            ? (item['turn_id'] as int)
+            : int.tryParse('${item['turn_id']}');
+        if (tid == null || tid <= 0) continue;
+        if (tid > latestTurnId) {
+          latestTurnId = tid;
+          latestItem = item;
+        }
+      }
+      if (latestTurnId <= 0 || latestItem == null) return;
+      if (!_notifyBaselineReady) {
+        _notifyBaselineReady = true;
+        _lastSeenPendingTurnId = latestTurnId;
+        return;
+      }
+      if (latestTurnId <= _lastSeenPendingTurnId) return;
+      _lastSeenPendingTurnId = latestTurnId;
+      final profileId = (latestItem['profile_id'] ?? '').toString().trim();
+      if (profileId.isEmpty) return;
+      final incoming = (latestItem['incoming_text'] ?? '').toString().trim();
+      final line = incoming
+          .replaceAll('\n', ' ')
+          .replaceFirst(
+              RegExp(r'^\[(对方|other)\]\s*[::：]\s*', caseSensitive: false), '')
+          .trim();
+      final preview = line.isEmpty
+          ? '你有新的待审批草稿，点击查看'
+          : (line.length > 32 ? '${line.substring(0, 32)}…' : line);
+      await AppNotificationCenter.instance.showPendingApprovalNotification(
+        target: ApprovalJumpTarget(profileId: profileId, turnId: latestTurnId),
+        body: '$profileId：$preview',
+      );
+    } catch (_) {
+      // best-effort polling
+    }
   }
 
   Future<void> _checkSelfOnboarding() async {
@@ -179,7 +337,11 @@ class _ShellState extends State<Shell> {
   @override
   Widget build(BuildContext context) {
     final screens = [
-      ApprovalWorkbenchScreen(api: _api, onBadgeUpdate: _updateBadge),
+      ApprovalWorkbenchScreen(
+        api: _api,
+        onBadgeUpdate: _updateBadge,
+        jumpListenable: AppNotificationCenter.instance.jumpTarget,
+      ),
       ProfilesScreen(api: _api),
       SettingsScreen(api: _api),
     ];
@@ -318,14 +480,122 @@ String _fmtTime(String? iso) {
 void _toast(BuildContext ctx, String msg) =>
     ScaffoldMessenger.of(ctx).showSnackBar(SnackBar(content: Text(msg)));
 
+class ApprovalJumpTarget {
+  final String profileId;
+  final int? turnId;
+  const ApprovalJumpTarget({required this.profileId, this.turnId});
+
+  Map<String, dynamic> toJson() => {
+        'profile_id': profileId,
+        if (turnId != null) 'turn_id': turnId,
+      };
+
+  static ApprovalJumpTarget? fromPayload(String? payload) {
+    final raw = (payload ?? '').trim();
+    if (raw.isEmpty) return null;
+    try {
+      final obj = jsonDecode(raw);
+      if (obj is! Map) return null;
+      return fromMap(obj.cast<String, dynamic>());
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static ApprovalJumpTarget? fromMap(Map<String, dynamic>? map) {
+    if (map == null) return null;
+    final pid = (map['profile_id'] ?? '').toString().trim();
+    if (pid.isEmpty) return null;
+    final tid = map['turn_id'] is int
+        ? (map['turn_id'] as int)
+        : int.tryParse('${map['turn_id']}');
+    return ApprovalJumpTarget(profileId: pid, turnId: tid);
+  }
+}
+
+class AppNotificationCenter {
+  AppNotificationCenter._();
+  static final AppNotificationCenter instance = AppNotificationCenter._();
+
+  final FlutterLocalNotificationsPlugin _plugin =
+      FlutterLocalNotificationsPlugin();
+  final ValueNotifier<ApprovalJumpTarget?> jumpTarget =
+      ValueNotifier<ApprovalJumpTarget?>(null);
+  bool _initialized = false;
+
+  static const String _channelId = 'approval_drafts_channel';
+  static const String _channelName = '待审批提醒';
+  static const String _channelDesc = '模式B生成新待审批草稿时提醒';
+
+  Future<void> init() async {
+    if (_initialized) return;
+    const initSettings = InitializationSettings(
+      android: AndroidInitializationSettings('@mipmap/ic_launcher'),
+    );
+    await _plugin.initialize(
+      initSettings,
+      onDidReceiveNotificationResponse: (response) {
+        final target = ApprovalJumpTarget.fromPayload(response.payload);
+        if (target != null) {
+          jumpTarget.value = target;
+        }
+      },
+    );
+    final android = _plugin.resolvePlatformSpecificImplementation<
+        AndroidFlutterLocalNotificationsPlugin>();
+    await android?.createNotificationChannel(const AndroidNotificationChannel(
+      _channelId,
+      _channelName,
+      description: _channelDesc,
+      importance: Importance.high,
+    ));
+    await android?.requestNotificationsPermission();
+    final launch = await _plugin.getNotificationAppLaunchDetails();
+    final payload = launch?.notificationResponse?.payload;
+    if (launch?.didNotificationLaunchApp == true) {
+      final target = ApprovalJumpTarget.fromPayload(payload);
+      if (target != null) {
+        jumpTarget.value = target;
+      }
+    }
+    _initialized = true;
+  }
+
+  Future<void> showPendingApprovalNotification({
+    required ApprovalJumpTarget target,
+    required String body,
+  }) async {
+    if (!_initialized) return;
+    const details = NotificationDetails(
+      android: AndroidNotificationDetails(
+        _channelId,
+        _channelName,
+        channelDescription: _channelDesc,
+        importance: Importance.high,
+        priority: Priority.high,
+      ),
+    );
+    final id = target.turnId ?? DateTime.now().millisecondsSinceEpoch ~/ 1000;
+    await _plugin.show(
+      id,
+      '新待审批回复',
+      body,
+      details,
+      payload: jsonEncode(target.toJson()),
+    );
+  }
+}
+
 // ── Screen: Approval Workbench (Profile-scoped) ─────────────────────────────
 class ApprovalWorkbenchScreen extends StatefulWidget {
   final ApiClient api;
   final ValueChanged<int> onBadgeUpdate;
+  final ValueListenable<ApprovalJumpTarget?>? jumpListenable;
   const ApprovalWorkbenchScreen({
     super.key,
     required this.api,
     required this.onBadgeUpdate,
+    this.jumpListenable,
   });
 
   @override
@@ -353,16 +623,26 @@ class _ApprovalWorkbenchScreenState extends State<ApprovalWorkbenchScreen>
   String _status = '点击刷新获取待审批草稿';
   bool _loading = false;
   bool _suggestionLoading = false;
+  bool _ocrRunning = false;
+  bool _ocrSwitching = false;
+  Timer? _ocrStatusTimer;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    widget.jumpListenable?.addListener(_handleExternalJump);
+    _startOcrStatusPolling();
     _initLoad();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _handleExternalJump();
+    });
   }
 
   @override
   void dispose() {
+    _ocrStatusTimer?.cancel();
+    widget.jumpListenable?.removeListener(_handleExternalJump);
     WidgetsBinding.instance.removeObserver(this);
     _draftController.dispose();
     _intentController.dispose();
@@ -372,7 +652,68 @@ class _ApprovalWorkbenchScreenState extends State<ApprovalWorkbenchScreen>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed && mounted) {
+      _refreshOcrStatus(silent: true);
       _loadDraft();
+    }
+  }
+
+  void _startOcrStatusPolling() {
+    _refreshOcrStatus(silent: true);
+    _ocrStatusTimer?.cancel();
+    _ocrStatusTimer = Timer.periodic(const Duration(seconds: 5), (_) {
+      _refreshOcrStatus(silent: true);
+    });
+  }
+
+  Future<void> _handleExternalJump() async {
+    final target = widget.jumpListenable?.value;
+    if (target == null || !mounted) return;
+    if (widget.jumpListenable is ValueNotifier<ApprovalJumpTarget?>) {
+      (widget.jumpListenable as ValueNotifier<ApprovalJumpTarget?>).value =
+          null;
+    }
+    final pid = target.profileId.trim();
+    if (pid.isEmpty) return;
+    if (_selectedProfileId != pid) {
+      setState(() => _selectedProfileId = pid);
+    }
+    await _loadDraft();
+  }
+
+  Future<void> _refreshOcrStatus({bool silent = false}) async {
+    try {
+      final ws = await widget.api.watchStatus();
+      final running = ws['running'] == true;
+      if (!mounted) return;
+      if (_ocrRunning != running) {
+        setState(() => _ocrRunning = running);
+      }
+    } catch (_) {
+      if (!mounted) return;
+      if (_ocrRunning) setState(() => _ocrRunning = false);
+      if (!silent) _toast(context, '获取 OCR 状态失败');
+    }
+  }
+
+  Future<void> _toggleOcrWorkflow() async {
+    if (_ocrSwitching) return;
+    setState(() => _ocrSwitching = true);
+    try {
+      if (_ocrRunning) {
+        await widget.api.watchStop();
+      } else {
+        final selectedPid = (_selectedProfileId ?? '').trim();
+        await widget.api.watchStart(
+          profileId: selectedPid.isEmpty ? null : selectedPid,
+        );
+      }
+      if (!mounted) return;
+      _toast(context, _ocrRunning ? 'OCR识别已停止' : 'OCR识别已启动');
+    } catch (e) {
+      if (mounted) _toast(context, '切换 OCR 状态失败: $e');
+    } finally {
+      if (mounted) setState(() => _ocrSwitching = false);
+      await _refreshOcrStatus(silent: true);
     }
   }
 
@@ -387,7 +728,9 @@ class _ApprovalWorkbenchScreenState extends State<ApprovalWorkbenchScreen>
     final fromDossier = dossiers
         .map((d) => {
               'profile_id': (d['profile_id'] ?? '').toString().trim(),
-              'display_name': ((d['display_name'] ?? d['profile_id']) ?? '').toString().trim(),
+              'display_name': ((d['display_name'] ?? d['profile_id']) ?? '')
+                  .toString()
+                  .trim(),
             })
         .where((d) => (d['profile_id'] ?? '').toString().isNotEmpty)
         .toList();
@@ -470,7 +813,10 @@ class _ApprovalWorkbenchScreenState extends State<ApprovalWorkbenchScreen>
     try {
       final detail = await widget.api.getProfileDetail(profileId, limit: 40);
       final turnsRaw = (detail['recent_turns'] as List?) ?? const <dynamic>[];
-      final turns = turnsRaw.whereType<Map>().map((e) => e.cast<String, dynamic>()).toList();
+      final turns = turnsRaw
+          .whereType<Map>()
+          .map((e) => e.cast<String, dynamic>())
+          .toList();
 
       String pendingIncoming = incomingText.trim();
       final current = turns.where((t) {
@@ -479,7 +825,8 @@ class _ApprovalWorkbenchScreenState extends State<ApprovalWorkbenchScreen>
         return tid == turnId;
       }).toList();
       if (current.isNotEmpty) {
-        pendingIncoming = (current.first['incoming_text'] ?? '').toString().trim();
+        pendingIncoming =
+            (current.first['incoming_text'] ?? '').toString().trim();
       }
 
       final historyTurns = <Map<String, String>>[];
@@ -510,7 +857,8 @@ class _ApprovalWorkbenchScreenState extends State<ApprovalWorkbenchScreen>
 
       if (!mounted) return;
       setState(() {
-        _pendingIncoming = (_splitChatSides(pendingIncoming)['other'] ?? '').trim();
+        _pendingIncoming =
+            (_splitChatSides(pendingIncoming)['other'] ?? '').trim();
         if (_pendingIncoming.isEmpty) _pendingIncoming = pendingIncoming;
         _contextTurns = historyTurns;
         _approvedTurns = approvedTurns;
@@ -518,7 +866,8 @@ class _ApprovalWorkbenchScreenState extends State<ApprovalWorkbenchScreen>
     } catch (_) {
       if (!mounted) return;
       setState(() {
-        _pendingIncoming = (_splitChatSides(incomingText)['other'] ?? '').trim();
+        _pendingIncoming =
+            (_splitChatSides(incomingText)['other'] ?? '').trim();
         if (_pendingIncoming.isEmpty) _pendingIncoming = incomingText;
         _contextTurns = <Map<String, String>>[];
         _approvedTurns = <Map<String, dynamic>>[];
@@ -530,7 +879,9 @@ class _ApprovalWorkbenchScreenState extends State<ApprovalWorkbenchScreen>
     final d = _draft;
     if (d == null) return;
     final profileId = (d['profile_id'] ?? '').toString().trim();
-    final turnId = d['turn_id'] is int ? (d['turn_id'] as int) : int.tryParse('${d['turn_id']}');
+    final turnId = d['turn_id'] is int
+        ? (d['turn_id'] as int)
+        : int.tryParse('${d['turn_id']}');
     if (profileId.isEmpty || turnId == null || turnId <= 0) return;
     setState(() => _suggestionLoading = true);
     try {
@@ -542,7 +893,9 @@ class _ApprovalWorkbenchScreenState extends State<ApprovalWorkbenchScreen>
       final items = _parseSuggestionItems(data);
       if (!mounted) return;
       setState(() {
-        _coachComment = (data['coach_comment'] ?? data['review_text'] ?? '').toString().trim();
+        _coachComment = (data['coach_comment'] ?? data['review_text'] ?? '')
+            .toString()
+            .trim();
         _suggestionItems = items;
       });
     } catch (_) {
@@ -572,7 +925,8 @@ class _ApprovalWorkbenchScreenState extends State<ApprovalWorkbenchScreen>
 
       // Badge should reflect global pending count.
       try {
-        final all = await widget.api.listApprovals(limit: 200, cleanupStale: true);
+        final all =
+            await widget.api.listApprovals(limit: 200, cleanupStale: true);
         widget.onBadgeUpdate((all['pending_count'] as num?)?.toInt() ?? 0);
       } catch (_) {}
 
@@ -599,7 +953,10 @@ class _ApprovalWorkbenchScreenState extends State<ApprovalWorkbenchScreen>
         cleanupStale: true,
       );
       final itemsRaw = (data['items'] as List?) ?? const <dynamic>[];
-      final items = itemsRaw.whereType<Map>().map((e) => e.cast<String, dynamic>()).toList();
+      final items = itemsRaw
+          .whereType<Map>()
+          .map((e) => e.cast<String, dynamic>())
+          .toList();
       _pendingCount = (data['pending_count'] as num?)?.toInt() ?? items.length;
       _cleanedCount = (data['cleaned_count'] as num?)?.toInt() ?? 0;
 
@@ -614,7 +971,9 @@ class _ApprovalWorkbenchScreenState extends State<ApprovalWorkbenchScreen>
         _intentController.text = '';
         _status = 'profile=$pid 待审批 $_pendingCount 条'
             '${_cleanedCount > 0 ? '（已清理重复 $_cleanedCount 条）' : ''}';
-        final turnId = latest['turn_id'] is int ? (latest['turn_id'] as int) : int.tryParse('${latest['turn_id']}');
+        final turnId = latest['turn_id'] is int
+            ? (latest['turn_id'] as int)
+            : int.tryParse('${latest['turn_id']}');
         if (turnId != null) {
           await _loadPendingContext(
             profileId: pid,
@@ -643,8 +1002,11 @@ class _ApprovalWorkbenchScreenState extends State<ApprovalWorkbenchScreen>
   Future<void> _approveAndCopy() async {
     final d = _draft;
     if (d == null) return;
-    final turnId = d['turn_id'] is int ? (d['turn_id'] as int) : int.tryParse('${d['turn_id']}');
-    final profileId = (d['profile_id'] ?? _selectedProfileId ?? '').toString().trim();
+    final turnId = d['turn_id'] is int
+        ? (d['turn_id'] as int)
+        : int.tryParse('${d['turn_id']}');
+    final profileId =
+        (d['profile_id'] ?? _selectedProfileId ?? '').toString().trim();
     if (turnId == null || profileId.isEmpty) {
       _toast(context, '草稿信息不完整，无法提交');
       return;
@@ -675,8 +1037,11 @@ class _ApprovalWorkbenchScreenState extends State<ApprovalWorkbenchScreen>
   Future<void> _rejectOnly() async {
     final d = _draft;
     if (d == null) return;
-    final turnId = d['turn_id'] is int ? (d['turn_id'] as int) : int.tryParse('${d['turn_id']}');
-    final profileId = (d['profile_id'] ?? _selectedProfileId ?? '').toString().trim();
+    final turnId = d['turn_id'] is int
+        ? (d['turn_id'] as int)
+        : int.tryParse('${d['turn_id']}');
+    final profileId =
+        (d['profile_id'] ?? _selectedProfileId ?? '').toString().trim();
     if (turnId == null || profileId.isEmpty) return;
     setState(() => _loading = true);
     try {
@@ -693,16 +1058,21 @@ class _ApprovalWorkbenchScreenState extends State<ApprovalWorkbenchScreen>
   Future<void> _rejectAndRegenerate({String? userTopic}) async {
     final d = _draft;
     if (d == null) return;
-    final turnId = d['turn_id'] is int ? (d['turn_id'] as int) : int.tryParse('${d['turn_id']}');
-    final profileId = (d['profile_id'] ?? _selectedProfileId ?? '').toString().trim();
+    final turnId = d['turn_id'] is int
+        ? (d['turn_id'] as int)
+        : int.tryParse('${d['turn_id']}');
+    final profileId =
+        (d['profile_id'] ?? _selectedProfileId ?? '').toString().trim();
     if (turnId == null || profileId.isEmpty) return;
     final topic = (userTopic ?? '').trim();
     setState(() => _loading = true);
     try {
       if (topic.isNotEmpty) {
-        await widget.api.submitFeedback(turnId: turnId, note: 'regen_intent:$topic');
+        await widget.api
+            .submitFeedback(turnId: turnId, note: 'regen_intent:$topic');
       }
-      await widget.api.rejectAndRegenerate(turnId: turnId, profileId: profileId);
+      await widget.api
+          .rejectAndRegenerate(turnId: turnId, profileId: profileId);
       if (mounted) _toast(context, '已拒绝并重新生成');
       await _loadDraft();
       if (topic.isNotEmpty) await _loadSuggestions(topic: topic);
@@ -777,7 +1147,8 @@ class _ApprovalWorkbenchScreenState extends State<ApprovalWorkbenchScreen>
         border: Border.all(color: C.border),
       ),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        const Text('待回复上下文', style: TextStyle(color: C.text, fontWeight: FontWeight.w700)),
+        const Text('待回复上下文',
+            style: TextStyle(color: C.text, fontWeight: FontWeight.w700)),
         const SizedBox(height: 6),
         Text(
           '待回复信息：${_pendingIncoming.isEmpty ? '（未识别到）' : _pendingIncoming}',
@@ -814,10 +1185,12 @@ class _ApprovalWorkbenchScreenState extends State<ApprovalWorkbenchScreen>
         border: Border.all(color: C.border),
       ),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        const Text('AI建议（3条）', style: TextStyle(color: C.text, fontWeight: FontWeight.w700)),
+        const Text('AI建议（3条）',
+            style: TextStyle(color: C.text, fontWeight: FontWeight.w700)),
         if (_coachComment.isNotEmpty) ...[
           const SizedBox(height: 6),
-          Text(_coachComment, style: const TextStyle(color: C.text2, fontSize: 12)),
+          Text(_coachComment,
+              style: const TextStyle(color: C.text2, fontSize: 12)),
         ],
         const SizedBox(height: 8),
         if (_suggestionLoading)
@@ -838,16 +1211,21 @@ class _ApprovalWorkbenchScreenState extends State<ApprovalWorkbenchScreen>
                 borderRadius: BorderRadius.circular(10),
                 border: Border.all(color: C.border),
               ),
-              child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              child:
+                  Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Expanded(
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text('$idx. $reply', style: const TextStyle(color: C.text, fontSize: 14)),
-                    const SizedBox(height: 4),
-                    Text(
-                      '理由：${reason.isEmpty ? '更贴合当前语境。' : reason}',
-                      style: const TextStyle(color: C.text3, fontSize: 12),
-                    ),
-                  ]),
+                  child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('$idx. $reply',
+                            style:
+                                const TextStyle(color: C.text, fontSize: 14)),
+                        const SizedBox(height: 4),
+                        Text(
+                          '理由：${reason.isEmpty ? '更贴合当前语境。' : reason}',
+                          style: const TextStyle(color: C.text3, fontSize: 12),
+                        ),
+                      ]),
                 ),
                 const SizedBox(width: 8),
                 OutlinedButton(
@@ -900,7 +1278,8 @@ class _ApprovalWorkbenchScreenState extends State<ApprovalWorkbenchScreen>
         iconColor: C.text2,
         collapsedIconColor: C.text2,
         title: Text('已回复 ${_approvedTurns.length} 条（折叠）',
-            style: const TextStyle(color: C.text2, fontSize: 13, fontWeight: FontWeight.w600)),
+            style: const TextStyle(
+                color: C.text2, fontSize: 13, fontWeight: FontWeight.w600)),
         children: _approvedTurns.take(10).map((t) {
           final incoming = (t['incoming_text'] ?? '').toString().trim();
           final approved = (t['approved_reply'] ?? '').toString().trim();
@@ -916,7 +1295,8 @@ class _ApprovalWorkbenchScreenState extends State<ApprovalWorkbenchScreen>
               ),
               child: Text(
                 'A: ${incoming.isEmpty ? '（空）' : incoming}\nB: ${approved.isEmpty ? '（空）' : approved}',
-                style: const TextStyle(color: C.text2, fontSize: 12, height: 1.5),
+                style:
+                    const TextStyle(color: C.text2, fontSize: 12, height: 1.5),
               ),
             ),
           );
@@ -945,6 +1325,44 @@ class _ApprovalWorkbenchScreenState extends State<ApprovalWorkbenchScreen>
                   label: const Text('刷新草稿'),
                 ),
                 const SizedBox(width: 10),
+                GestureDetector(
+                  onTap: _ocrSwitching ? null : _toggleOcrWorkflow,
+                  child: Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                    decoration: BoxDecoration(
+                      color: _ocrRunning ? C.ok.withOpacity(0.14) : C.bg2,
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(
+                        color: _ocrRunning ? C.ok.withOpacity(0.35) : C.border,
+                      ),
+                    ),
+                    child: Row(mainAxisSize: MainAxisSize.min, children: [
+                      if (_ocrRunning)
+                        const _PulseDot(color: C.ok)
+                      else
+                        Container(
+                          width: 6,
+                          height: 6,
+                          decoration: const BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: C.text3,
+                          ),
+                        ),
+                      const SizedBox(width: 5),
+                      Text(
+                          _ocrSwitching
+                              ? '切换中...'
+                              : (_ocrRunning ? 'OCR运行中' : 'OCR已停止'),
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w600,
+                            color: _ocrRunning ? C.ok : C.text3,
+                          )),
+                    ]),
+                  ),
+                ),
+                const SizedBox(width: 10),
                 Expanded(
                   child: Text(
                     _status,
@@ -955,14 +1373,18 @@ class _ApprovalWorkbenchScreenState extends State<ApprovalWorkbenchScreen>
               const SizedBox(height: 12),
               DropdownButtonFormField<String>(
                 value: (_selectedProfileId != null &&
-                        _profiles.any((p) => (p['profile_id'] ?? '').toString() == _selectedProfileId))
+                        _profiles.any((p) =>
+                            (p['profile_id'] ?? '').toString() ==
+                            _selectedProfileId))
                     ? _selectedProfileId
                     : null,
                 decoration: const InputDecoration(labelText: '按档案审批'),
                 items: _profiles
                     .map((p) => DropdownMenuItem<String>(
                           value: (p['profile_id'] ?? '').toString(),
-                          child: Text((p['display_name'] ?? p['profile_id'] ?? '').toString()),
+                          child: Text(
+                              (p['display_name'] ?? p['profile_id'] ?? '')
+                                  .toString()),
                         ))
                     .toList(),
                 onChanged: _loading
@@ -981,7 +1403,8 @@ class _ApprovalWorkbenchScreenState extends State<ApprovalWorkbenchScreen>
                     borderRadius: BorderRadius.circular(16),
                     border: Border.all(color: C.border),
                   ),
-                  child: const Text('当前档案暂无待审批草稿', style: TextStyle(color: C.text2)),
+                  child: const Text('当前档案暂无待审批草稿',
+                      style: TextStyle(color: C.text2)),
                 )
               else
                 _buildPendingCard(d),
@@ -1048,8 +1471,7 @@ class _HomeScreenState extends State<HomeScreen>
       final s = results[2] as Map<String, dynamic>;
       final pending = approvals
           .where((a) =>
-              (a['approval_status'] ?? a['status'] ?? 'pending')
-                  .toString() ==
+              (a['approval_status'] ?? a['status'] ?? 'pending').toString() ==
               'pending')
           .toList()
         ..sort((a, b) =>
@@ -1094,7 +1516,7 @@ class _HomeScreenState extends State<HomeScreen>
   @override
   Widget build(BuildContext context) {
     super.build(context);
-    final interval = _settings['poll_interval_seconds'] ?? 20;
+    final interval = _settings['poll_interval_seconds'] ?? 60;
     return Scaffold(
       body: SafeArea(
         child: Column(children: [
@@ -1565,7 +1987,10 @@ class _ChatScreenState extends State<ChatScreen> {
           final cur = await widget.api.getCurrentDraft();
           if (cur['turn_id'] != null &&
               ((cur['drafts'] as List?)?.isNotEmpty == true ||
-                  (cur['suggested_reply'] ?? '').toString().trim().isNotEmpty)) {
+                  (cur['suggested_reply'] ?? '')
+                      .toString()
+                      .trim()
+                      .isNotEmpty)) {
             _turnId = (cur['turn_id'] as num).toInt();
             var fetched = ((cur['drafts'] as List?) ?? [])
                 .map((d) =>
@@ -1573,7 +1998,8 @@ class _ChatScreenState extends State<ChatScreen> {
                 .where((d) => d.trim().isNotEmpty)
                 .toList();
             if (fetched.isEmpty) {
-              fetched = _expandDrafts((cur['suggested_reply'] ?? '').toString());
+              fetched =
+                  _expandDrafts((cur['suggested_reply'] ?? '').toString());
             }
             _drafts = fetched;
             _draftIdx = 0;
@@ -2146,9 +2572,12 @@ class _ProfilesScreenState extends State<ProfilesScreen>
   Future<void> _load() async {
     setState(() => _loading = true);
     try {
-      final profiles =
-          await widget.api.getProfiles(limit: 300, readyOnly: false);
-      final dossiers = await widget.api.getDossiers();
+      final results = await Future.wait([
+        widget.api.getProfiles(limit: 300, readyOnly: false),
+        widget.api.getDossiers(),
+      ]);
+      final profiles = results[0] as List<Map<String, dynamic>>;
+      final dossiers = results[1] as List<Map<String, dynamic>>;
       final dossierById = <String, Map<String, dynamic>>{};
       for (final row in dossiers) {
         final pid = (row['profile_id'] ?? '').toString().trim();
@@ -2431,8 +2860,15 @@ class _ProfilesScreenState extends State<ProfilesScreen>
     );
   }
 
-  Future<void> _addProfile({String? initialProfileId}) async {
-    final nameCtrl = TextEditingController(text: initialProfileId ?? '');
+  Future<void> _addProfile({
+    String? initialProfileId,
+    String? initialDisplayName,
+  }) async {
+    final existingProfileId = (initialProfileId ?? '').trim();
+    final isSupplementMode = existingProfileId.isNotEmpty;
+    final nameCtrl = TextEditingController(
+      text: (initialDisplayName ?? initialProfileId ?? '').trim(),
+    );
     final textCtrl = TextEditingController();
     final picked = <XFile>[];
     var avatarIndex = 0;
@@ -2456,17 +2892,28 @@ class _ProfilesScreenState extends State<ProfilesScreen>
                 decoration: BoxDecoration(
                     color: C.borderMd, borderRadius: BorderRadius.circular(2))),
             const SizedBox(height: 18),
-            const Align(
+            Align(
                 alignment: Alignment.centerLeft,
-                child: Text('新建档案',
-                    style:
-                        TextStyle(fontSize: 17, fontWeight: FontWeight.w700))),
+                child: Text(isSupplementMode ? '补充档案资料' : '新建档案',
+                    style: const TextStyle(
+                        fontSize: 17, fontWeight: FontWeight.w700))),
             const SizedBox(height: 16),
             TextField(
                 controller: nameCtrl,
-                decoration:
-                    const InputDecoration(labelText: '名字 / ID（例如：Angela）'),
+                decoration: InputDecoration(
+                    labelText:
+                        isSupplementMode ? '显示名称（可选）' : '名字 / ID（例如：Angela）'),
                 autofocus: initialProfileId == null),
+            if (isSupplementMode) ...[
+              const SizedBox(height: 6),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  '将补充到现有档案 ID: $existingProfileId',
+                  style: const TextStyle(fontSize: 12, color: C.text3),
+                ),
+              ),
+            ],
             const SizedBox(height: 12),
             TextField(
                 controller: textCtrl,
@@ -2545,12 +2992,17 @@ class _ProfilesScreenState extends State<ProfilesScreen>
                         borderRadius: BorderRadius.circular(14)),
                     elevation: 0),
                 onPressed: () async {
-                  final name = nameCtrl.text.trim();
-                  if (name.isEmpty) return;
+                  final rawName = nameCtrl.text.trim();
+                  final profileId =
+                      isSupplementMode ? existingProfileId : rawName;
+                  final displayName = rawName.isNotEmpty
+                      ? rawName
+                      : (initialDisplayName ?? profileId);
+                  if (profileId.isEmpty) return;
                   Navigator.pop(ctx);
                   try {
-                    await widget.api
-                        .saveProfile(profileId: name, displayName: name);
+                    await widget.api.saveProfile(
+                        profileId: profileId, displayName: displayName);
                     final text = textCtrl.text.trim();
                     if (picked.isNotEmpty || text.isNotEmpty) {
                       final imagePaths = picked.map((e) => e.path).toList();
@@ -2559,8 +3011,8 @@ class _ProfilesScreenState extends State<ProfilesScreen>
                         imagePaths.insert(0, avatarPath);
                       }
                       final data = await widget.api.uploadProfileDossier(
-                        profileId: name,
-                        displayName: name,
+                        profileId: profileId,
+                        displayName: displayName,
                         sourceText: text,
                         imagePaths: imagePaths,
                       );
@@ -2576,7 +3028,7 @@ class _ProfilesScreenState extends State<ProfilesScreen>
                           if (avatarUrl.isNotEmpty) {
                             if (mounted) {
                               setState(() {
-                                _avatarByProfileId[name] = avatarUrl;
+                                _avatarByProfileId[profileId] = avatarUrl;
                               });
                             }
                           }
@@ -2584,7 +3036,8 @@ class _ProfilesScreenState extends State<ProfilesScreen>
                       }
                     }
                     if (mounted) {
-                      _toast(context, '✓ 档案已创建');
+                      _toast(
+                          context, isSupplementMode ? '✓ 档案资料已补充' : '✓ 档案已创建');
                       _load();
                     }
                   } catch (e) {
@@ -2876,7 +3329,9 @@ class _ProfilesScreenState extends State<ProfilesScreen>
                                                   label: '📷 补充资料',
                                                   ghost: true,
                                                   onTap: () => _addProfile(
-                                                      initialProfileId: pid)),
+                                                      initialProfileId: pid,
+                                                      initialDisplayName:
+                                                          name)),
                                               const SizedBox(width: 8),
                                               _SmBtn(
                                                   label: '🗑️',
@@ -2967,6 +3422,40 @@ class _SettingsScreenState extends State<SettingsScreen>
     return '请求失败: $s';
   }
 
+  int _parsePositiveInt(dynamic raw, {int fallback = 60}) {
+    final value = raw is num ? raw.toInt() : int.tryParse('${raw ?? ''}');
+    return (value ?? fallback).clamp(1, 3600).toInt();
+  }
+
+  List<String> _watchPackagesFromSettings(Map<String, dynamic> settings) {
+    final raw = (settings['watch_packages'] as List?) ?? const <dynamic>[];
+    return raw.map((e) => '$e'.trim()).where((e) => e.isNotEmpty).toList();
+  }
+
+  String _approvalModeFromSettings(Map<String, dynamic> settings) {
+    final raw = (settings['approval_mode'] ?? (_modeA ? 'A' : 'B'))
+        .toString()
+        .trim()
+        .toUpperCase();
+    return (raw == 'A' || raw == 'MODE_A') ? 'A' : 'B';
+  }
+
+  Future<void> _syncNativeSettings(
+      {Map<String, dynamic>? settingsOverride}) async {
+    try {
+      final src = settingsOverride ?? _settings;
+      await NativeBridge.syncSettings(
+        backendBaseUrl: widget.api.baseUrl,
+        watchPackages: _watchPackagesFromSettings(src),
+        pollIntervalSeconds:
+            _parsePositiveInt(src['poll_interval_seconds'], fallback: 60),
+        approvalMode: _approvalModeFromSettings(src),
+      );
+    } catch (_) {
+      // best-effort sync
+    }
+  }
+
   @override
   void initState() {
     super.initState();
@@ -2987,7 +3476,8 @@ class _SettingsScreenState extends State<SettingsScreen>
       final profile = (sp['profile'] is Map<String, dynamic>)
           ? (sp['profile'] as Map<String, dynamic>)
           : <String, dynamic>{};
-      final modeRaw = (s['approval_mode'] ?? 'B').toString().trim().toUpperCase();
+      final modeRaw =
+          (s['approval_mode'] ?? 'B').toString().trim().toUpperCase();
       setState(() {
         _settings = s;
         _modeA = modeRaw == 'A' || modeRaw == 'MODE_A';
@@ -2996,6 +3486,7 @@ class _SettingsScreenState extends State<SettingsScreen>
         _selfHasProfile = sp['has_profile'] == true;
         _loading = false;
       });
+      await _syncNativeSettings(settingsOverride: s);
     } catch (e) {
       setState(() => _loading = false);
       if (mounted) _toast(context, '加载失败: $e');
@@ -3215,6 +3706,8 @@ class _SettingsScreenState extends State<SettingsScreen>
     setState(() => _modeA = isA);
     try {
       await widget.api.putSettings({'approval_mode': isA ? 'A' : 'B'});
+      _settings['approval_mode'] = isA ? 'A' : 'B';
+      await _syncNativeSettings();
       if (mounted) _toast(context, '已切换到模式${isA ? "A" : "B"}');
     } catch (e) {
       if (mounted) _toast(context, '保存失败: $e');
@@ -3244,7 +3737,51 @@ class _SettingsScreenState extends State<SettingsScreen>
             ));
     if (ok == true && ctrl.text.trim().isNotEmpty) {
       widget.api.baseUrl = ctrl.text.trim();
+      await _syncNativeSettings();
       _toast(context, '已更新');
+    }
+  }
+
+  Future<void> _editPollInterval() async {
+    final raw = _settings['poll_interval_seconds'];
+    final current =
+        raw is num ? raw.toInt() : int.tryParse(raw?.toString() ?? '') ?? 60;
+    final ctrl = TextEditingController(text: current.toString());
+    final ok = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+              backgroundColor: C.bg2,
+              title: const Text('轮询间隔（秒）'),
+              content: TextField(
+                controller: ctrl,
+                keyboardType: TextInputType.number,
+                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                decoration: const InputDecoration(hintText: '1 - 120'),
+                autofocus: true,
+              ),
+              actions: [
+                TextButton(
+                    onPressed: () => Navigator.pop(ctx, false),
+                    child: const Text('取消', style: TextStyle(color: C.text2))),
+                TextButton(
+                    onPressed: () => Navigator.pop(ctx, true),
+                    child: const Text('保存', style: TextStyle(color: C.gold))),
+              ],
+            ));
+    if (ok != true) return;
+    final parsed = int.tryParse(ctrl.text.trim());
+    if (parsed == null || parsed < 1 || parsed > 120) {
+      if (mounted) _toast(context, '请输入 1-120 之间的整数');
+      return;
+    }
+    try {
+      await widget.api.putSettings({'poll_interval_seconds': parsed});
+      if (!mounted) return;
+      setState(() => _settings['poll_interval_seconds'] = parsed);
+      await _syncNativeSettings();
+      _toast(context, '轮询间隔已更新为 ${parsed}s');
+    } catch (e) {
+      if (mounted) _toast(context, '保存失败: ${_friendlyNetworkError(e)}');
     }
   }
 
@@ -3261,7 +3798,7 @@ class _SettingsScreenState extends State<SettingsScreen>
   @override
   Widget build(BuildContext context) {
     super.build(context);
-    final interval = _settings['poll_interval_seconds'] ?? 20;
+    final interval = _settings['poll_interval_seconds'] ?? 60;
     final vm = (_settings['vision_model'] ?? 'GLM-4.6V').toString();
     final vp = (_settings['vision_provider'] ?? 'Z.AI').toString();
     final selfTitle = (_selfProfile['display_name'] ?? '我的画像').toString();
@@ -3557,7 +4094,11 @@ class _SettingsScreenState extends State<SettingsScreen>
                                 iconBg: const Color(0x1A60A5FA),
                                 title: '轮询间隔',
                                 subtitle: '$interval 秒',
-                                trailing: const SizedBox(),
+                                trailing: const Icon(
+                                    Icons.chevron_right_rounded,
+                                    color: C.text3,
+                                    size: 18),
+                                onTap: _editPollInterval,
                                 isLast: true,
                               ),
                             ]),
