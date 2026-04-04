@@ -1,0 +1,323 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>智能配置中心</title>
+  <style>
+    :root { --bg:#f4f7fb; --card:#ffffff; --line:#d7e0ea; --text:#0f172a; --muted:#64748b; --btn:#0f172a; --btn2:#334155; }
+    * { box-sizing: border-box; }
+    body { margin:0; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; background:var(--bg); color:var(--text); }
+    .wrap { max-width: 1080px; margin: 0 auto; padding: 18px; }
+    .hero { background: linear-gradient(120deg,#dbeafe,#f0f9ff 45%,#ecfeff); border:1px solid var(--line); border-radius:14px; padding:14px; }
+    .hero h1 { margin:0; font-size:22px; }
+    .hero p { margin:8px 0 0 0; color:var(--muted); }
+    .grid { display:grid; grid-template-columns: 1fr; gap:12px; margin-top:12px; }
+    .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:14px; }
+    .card h2 { margin:0 0 10px 0; font-size:18px; }
+    .row { display:flex; gap:8px; flex-wrap:wrap; margin-top:8px; }
+    input, select, textarea { border:1px solid #cbd5e1; border-radius:8px; padding:10px; font-size:14px; }
+    input, select { min-width:210px; }
+    textarea { width:100%; min-height:120px; }
+    button { border:0; border-radius:8px; padding:10px 14px; background:var(--btn); color:#fff; cursor:pointer; }
+    .secondary { background:var(--btn2); }
+    .muted { color:var(--muted); margin-top:8px; }
+    .chip { display:inline-block; padding:3px 8px; border-radius:999px; font-size:12px; background:#e2e8f0; color:#334155; }
+    .kb-item { border:1px solid var(--line); border-radius:8px; padding:8px; margin-top:8px; display:flex; justify-content:space-between; align-items:center; gap:8px; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="hero">
+      <h1>智能配置中心</h1>
+      <p>这里统一管理：视觉识别模型 + 回复模型 + 知识库。配置完成后，主控制台会自动生效。</p>
+    </div>
+
+    <div class="grid">
+      <div class="card">
+        <h2>视觉识别（OCR）</h2>
+        <div class="row">
+          <select id="visionProvider">
+            <option value="zai">Z.AI</option>
+            <option value="xenodia">Xenodia</option>
+            <option value="openai">OpenAI</option>
+            <option value="custom">Custom</option>
+          </select>
+          <input id="visionBaseUrl" placeholder="Base URL" />
+          <input id="visionModel" placeholder="模型（如 glm-4.6v）" />
+          <input id="visionTimeout" type="number" min="1" max="180" value="30" />
+        </div>
+        <div class="row">
+          <input id="visionApiKey" type="password" placeholder="API Key（可空=自动读取本地secret）" style="min-width:380px;" />
+          <label><input id="visionInsecure" type="checkbox" /> 跳过SSL校验（仅测试）</label>
+          <button id="saveVisionBtn">保存视觉配置</button>
+        </div>
+        <div id="visionStatus" class="muted">视觉配置：未加载</div>
+      </div>
+
+      <div class="card">
+        <h2>回复模型（LLM）</h2>
+        <div class="row">
+          <label><input id="llmEnabled" type="checkbox" /> 启用LLM回复</label>
+          <select id="llmProvider">
+            <option value="xenodia">Xenodia</option>
+            <option value="openai">OpenAI</option>
+            <option value="zai">Z.AI</option>
+            <option value="custom">Custom</option>
+          </select>
+          <input id="llmBaseUrl" placeholder="Base URL" />
+          <input id="llmModel" placeholder="模型（如 gpt-5.4）" />
+        </div>
+        <div class="row">
+          <input id="llmApiKey" type="password" placeholder="API Key（可空=自动读取本地secret）" style="min-width:380px;" />
+          <input id="llmTimeout" type="number" min="1" max="180" value="30" />
+          <label><input id="llmInsecure" type="checkbox" /> 跳过SSL校验（仅测试）</label>
+        </div>
+        <div class="row">
+          <textarea id="llmGlobalPrompt" placeholder="全局约束（Role + Core Instructions + Humanizer）。会应用到所有模块。"></textarea>
+        </div>
+        <div class="row">
+          <textarea id="llmProfilePrompt" placeholder="模块一：主页侧写与破冰（只在建档分析/破冰时调用）"></textarea>
+        </div>
+        <div class="row">
+          <textarea id="llmReplyPrompt" placeholder="模块二：回复生成（只在聊天回复生成时调用）"></textarea>
+        </div>
+        <div class="row">
+          <textarea id="llmReviewPrompt" placeholder="模块三：深度复盘（只在复盘/导师点评时调用）"></textarea>
+        </div>
+        <div class="row">
+          <button id="saveLlmBtn">保存LLM配置</button>
+          <button id="testLlmBtn" class="secondary">测试LLM</button>
+        </div>
+        <div class="muted">说明：全局约束始终生效；模块提示词只在对应功能触发时调用。</div>
+        <div id="llmStatus" class="muted">LLM配置：未加载</div>
+        <div id="llmTest" class="muted">LLM测试：未执行</div>
+      </div>
+
+      <div class="card">
+        <h2>知识库</h2>
+        <div class="row">
+          <input id="kbTitle" placeholder="标题（可空）" />
+          <input id="kbFile" type="file" accept=".txt,.md,.csv,.json" />
+          <button id="kbUploadBtn">上传到知识库</button>
+        </div>
+        <div class="muted">建议上传：你的话术原则、个人信息、聊天禁忌、约会偏好、复盘总结。</div>
+        <div id="kbList" style="margin-top:8px;"></div>
+        <div class="muted" style="margin-top:14px;"><b>RAG 向量库（自动检索）</b></div>
+        <div id="ragStats" class="muted" style="margin-top:6px;">RAG状态：加载中...</div>
+        <div id="ragSourceList" style="margin-top:6px;"></div>
+      </div>
+
+      <div class="card">
+        <h2>学习与评分</h2>
+        <div class="row">
+          <input id="learnProfileId" placeholder="profile id（可空=全局）" />
+          <button id="refreshLearnBtn">刷新学习报告</button>
+        </div>
+        <div id="learnReport" class="muted">尚未加载</div>
+      </div>
+
+      <div class="card">
+        <div class="row">
+          <button id="openConsoleBtn">进入主控制台</button>
+          <span class="chip">推荐：先在此页保存配置，再去控制台点击“开始投屏读取”</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const $ = (id) => document.getElementById(id);
+
+    function applyProviderPreset(kind) {
+      if (kind === 'vision') {
+        const p = String($("visionProvider").value || 'zai');
+        const map = { zai:'https://api.z.ai/api/paas/v4', xenodia:'https://www.xenodia.xyz/v1', openai:'https://api.openai.com/v1', custom:'' };
+        if (!$("visionBaseUrl").value.trim()) $("visionBaseUrl").value = map[p] || '';
+        if (!$("visionModel").value.trim() && p === 'zai') $("visionModel").value = 'glm-4.6v';
+      }
+      if (kind === 'llm') {
+        const p = String($("llmProvider").value || 'xenodia');
+        const map = { xenodia:'https://www.xenodia.xyz/v1', openai:'https://api.openai.com/v1', zai:'https://open.bigmodel.cn/api/paas/v4', custom:'' };
+        if (!$("llmBaseUrl").value.trim()) $("llmBaseUrl").value = map[p] || '';
+        if (!$("llmModel").value.trim() && (p === 'xenodia' || p === 'openai')) $("llmModel").value = 'gpt-5.4';
+      }
+    }
+
+    async function loadVision() {
+      const res = await fetch('/settings/vision');
+      const d = await res.json();
+      if (!res.ok) throw new Error(d.detail || '加载视觉配置失败');
+      $("visionProvider").value = d.vision_provider || 'zai';
+      $("visionBaseUrl").value = d.vision_base_url || '';
+      $("visionModel").value = d.vision_model || '';
+      $("visionTimeout").value = String(d.vision_timeout || 30);
+      $("visionInsecure").checked = !!d.vision_insecure_skip_verify;
+      $("visionStatus").textContent = `视觉配置：provider=${d.vision_provider || '(空)'} model=${d.vision_model || '(空)'} key=${d.vision_api_key_present ? '已配置' : '未配置(将尝试本地secret)'}`;
+    }
+
+    async function saveVision() {
+      const payload = {
+        ocr_provider: 'glm_ocr',
+        vision_provider: String($("visionProvider").value || '').trim(),
+        vision_base_url: String($("visionBaseUrl").value || '').trim() || null,
+        vision_model: String($("visionModel").value || '').trim() || null,
+        vision_timeout: Number($("visionTimeout").value || 30),
+        vision_insecure_skip_verify: !!$("visionInsecure").checked,
+      };
+      const key = String($("visionApiKey").value || '').trim();
+      if (key) payload.vision_api_key = key;
+      const res = await fetch('/settings/vision', { method:'PUT', headers:{'Content-Type':'application/json'}, body: JSON.stringify(payload) });
+      const d = await res.json();
+      if (!res.ok) throw new Error(d.detail || '保存视觉配置失败');
+      $("visionApiKey").value = '';
+      await loadVision();
+    }
+
+    async function loadLLM() {
+      const res = await fetch('/settings/llm');
+      const d = await res.json();
+      if (!res.ok) throw new Error(d.detail || '加载LLM配置失败');
+      $("llmEnabled").checked = !!d.llm_enabled;
+      $("llmProvider").value = d.llm_provider || 'xenodia';
+      $("llmBaseUrl").value = d.llm_base_url || '';
+      $("llmModel").value = d.llm_model || '';
+      $("llmTimeout").value = String(d.llm_timeout || 30);
+      $("llmInsecure").checked = !!d.llm_insecure_skip_verify;
+      $("llmGlobalPrompt").value = d.llm_global_prompt || d.llm_system_prompt || '';
+      $("llmProfilePrompt").value = d.llm_module_profile_prompt || '';
+      $("llmReplyPrompt").value = d.llm_module_reply_prompt || '';
+      $("llmReviewPrompt").value = d.llm_module_review_prompt || '';
+      $("llmStatus").textContent = `LLM配置：enabled=${d.llm_enabled ? '是':'否'} provider=${d.llm_provider || '(空)'} model=${d.llm_model || '(空)'} key=${d.llm_api_key_present ? '已配置' : '未配置(将尝试本地secret)'}`;
+    }
+
+    async function saveLLM() {
+      const payload = {
+        llm_enabled: !!$("llmEnabled").checked,
+        llm_provider: String($("llmProvider").value || '').trim(),
+        llm_base_url: String($("llmBaseUrl").value || '').trim() || null,
+        llm_model: String($("llmModel").value || '').trim() || null,
+        llm_timeout: Number($("llmTimeout").value || 30),
+        llm_insecure_skip_verify: !!$("llmInsecure").checked,
+        llm_global_prompt: String($("llmGlobalPrompt").value || '').trim() || null,
+        llm_module_profile_prompt: String($("llmProfilePrompt").value || '').trim() || null,
+        llm_module_reply_prompt: String($("llmReplyPrompt").value || '').trim() || null,
+        llm_module_review_prompt: String($("llmReviewPrompt").value || '').trim() || null,
+        // 兼容旧字段
+        llm_system_prompt: null,
+      };
+      const key = String($("llmApiKey").value || '').trim();
+      if (key) payload.llm_api_key = key;
+      const res = await fetch('/settings/llm', { method:'PUT', headers:{'Content-Type':'application/json'}, body: JSON.stringify(payload) });
+      const d = await res.json();
+      if (!res.ok) throw new Error(d.detail || '保存LLM配置失败');
+      $("llmApiKey").value = '';
+      await loadLLM();
+    }
+
+    async function testLLM() {
+      $("llmTest").textContent = 'LLM测试：执行中...';
+      const res = await fetch('/llm/test', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({}) });
+      const d = await res.json();
+      if (!res.ok) throw new Error(d.detail || '测试失败');
+      $("llmTest").textContent = `LLM测试：成功，耗时 ${d.latency_seconds}s，样例=${d.preview_reply || '(空)'}`;
+    }
+
+    async function loadKnowledge() {
+      const res = await fetch('/settings/knowledge');
+      const d = await res.json();
+      if (!res.ok) throw new Error(d.detail || '加载知识库失败');
+      const box = $("kbList");
+      box.innerHTML = '';
+      if (!d.items || !d.items.length) {
+        box.innerHTML = '<div class="muted">知识库为空</div>';
+        return;
+      }
+      for (const item of d.items) {
+        const row = document.createElement('div');
+        row.className = 'kb-item';
+        row.innerHTML = `<div><div><strong>${item.title || item.id}</strong></div><div class="muted">${item.uploaded_at || ''} · ${item.size || 0} chars</div></div><button class="secondary">删除</button>`;
+        row.querySelector('button').addEventListener('click', async () => {
+          const r = await fetch(`/settings/knowledge/${encodeURIComponent(item.id)}`, { method:'DELETE' });
+          const x = await r.json();
+          if (!r.ok) return alert(x.detail || '删除失败');
+          await loadKnowledge();
+          await loadRagStats();
+        });
+        box.appendChild(row);
+      }
+    }
+
+    async function loadRagStats() {
+      const res = await fetch('/settings/rag/stats');
+      const d = await res.json();
+      if (!res.ok) throw new Error(d.detail || '加载RAG状态失败');
+      const stats = $("ragStats");
+      const list = $("ragSourceList");
+      if (!d.exists) {
+        stats.textContent = `RAG状态：未找到向量库 (${d.db_path || 'data/rag.db'})`;
+        list.innerHTML = '';
+        return;
+      }
+      stats.textContent = `RAG状态：已加载 ${d.source_count || 0} 本资料，${d.total_chunks || 0} 个切片`;
+      const rows = Array.isArray(d.sources) ? d.sources : [];
+      if (!rows.length) {
+        list.innerHTML = '<div class="muted">暂无来源</div>';
+        return;
+      }
+      list.innerHTML = rows.slice(0, 50).map((x) => (
+        `<div class="kb-item"><div><strong>${x.source || '(untitled)'}</strong></div><div class="muted">${x.chunks || 0} chunks</div></div>`
+      )).join('');
+    }
+
+    async function uploadKnowledge() {
+      const file = $("kbFile").files && $("kbFile").files[0];
+      if (!file) throw new Error('请先选文件');
+      const form = new FormData();
+      form.append('file', file);
+      const title = String($("kbTitle").value || '').trim();
+      if (title) form.append('title', title);
+      const res = await fetch('/settings/knowledge/upload', { method:'POST', body: form });
+      const d = await res.json();
+      if (!res.ok) throw new Error(d.detail || '上传失败');
+      $("kbTitle").value = '';
+      $("kbFile").value = '';
+      await loadKnowledge();
+      await loadRagStats();
+    }
+
+    async function loadLearningReport() {
+      const pid = String($("learnProfileId").value || '').trim();
+      const qs = pid ? `?profile_id=${encodeURIComponent(pid)}` : '';
+      const res = await fetch(`/learning/report${qs}`);
+      const d = await res.json();
+      if (!res.ok) throw new Error(d.detail || '加载学习报告失败');
+      const c = d.approval_counts || {};
+      const m = d.metrics || {};
+      const samples = (d.recent_approved_samples || []).map((s) => (
+        `AI: ${s.ai_draft || ''}\n人工: ${s.final_reply || ''}`
+      )).join("\n\n");
+      $("learnReport").innerText =
+        `范围: ${d.scope}\n` +
+        `评分: ${d.score}\n` +
+        `通过/拒绝/待审: ${c.approved || 0}/${c.rejected || 0}/${c.pending || 0}\n` +
+        `总轮次: ${m.turn_total || 0}，LLM占比: ${m.llm_ratio || 0}\n\n` +
+        `学习样本(最近):\n${samples || '暂无'}\n\n` +
+        `学习指南预览:\n${d.guide_preview || '暂无'}`;
+    }
+
+    $("visionProvider").addEventListener('change', () => applyProviderPreset('vision'));
+    $("llmProvider").addEventListener('change', () => applyProviderPreset('llm'));
+    $("saveVisionBtn").addEventListener('click', () => saveVision().catch((e)=>alert(e.message)));
+    $("saveLlmBtn").addEventListener('click', () => saveLLM().catch((e)=>alert(e.message)));
+    $("testLlmBtn").addEventListener('click', () => testLLM().catch((e)=>$("llmTest").textContent=`LLM测试：失败 - ${e.message}`));
+    $("kbUploadBtn").addEventListener('click', () => uploadKnowledge().catch((e)=>alert(e.message)));
+    $("refreshLearnBtn").addEventListener('click', () => loadLearningReport().catch((e)=>alert(e.message)));
+    $("openConsoleBtn").addEventListener('click', () => window.open('/console', '_self'));
+
+    Promise.all([loadVision(), loadLLM(), loadKnowledge(), loadRagStats(), loadLearningReport()])
+      .then(() => { applyProviderPreset('vision'); applyProviderPreset('llm'); })
+      .catch((e) => alert(`初始化失败: ${e.message}`));
+  </script>
+</body>
+</html>

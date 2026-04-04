@@ -1,0 +1,9 @@
+{
+  "ocr_provider": "glm_ocr",
+  "vision_provider": "zai",
+  "vision_base_url": "https://api.z.ai/api/paas/v4",
+  "vision_model": "glm-4.6v",
+  "vision_api_key": null,
+  "vision_timeout": 30.0,
+  "vision_insecure_skip_verify": false
+}

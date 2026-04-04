@@ -1,0 +1,1974 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>灵 · AI 恋爱助手</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,300;0,9..144,600;1,9..144,400;1,9..144,600&family=Plus+Jakarta+Sans:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+
+<style>
+/* ─── Design Tokens ─────────────────────────────────────── */
+:root {
+  --bg:          #09090F;
+  --bg-1:        #0E0E18;
+  --bg-2:        #13131C;
+  --bg-3:        #1A1A27;
+  --bg-4:        #222233;
+  --border:      rgba(255,255,255,0.07);
+  --border-md:   rgba(255,255,255,0.12);
+
+  --gold:        #E8A050;
+  --gold-dim:    #C4843A;
+  --gold-glow:   rgba(232,160,80,0.18);
+  --gold-glow-sm:rgba(232,160,80,0.10);
+  --rose:        #D06585;
+  --rose-dim:    #A84E6A;
+  --rose-glow:   rgba(208,101,133,0.18);
+
+  --text:        #EDE9F7;
+  --text-2:      #A09DB8;
+  --text-3:      #5E5C74;
+
+  --font-display:'Fraunces', Georgia, serif;
+  --font-ui:     'Plus Jakarta Sans', system-ui, sans-serif;
+
+  --r-sm:  10px;
+  --r-md:  16px;
+  --r-lg:  22px;
+  --r-xl:  28px;
+
+  --tab-h:    64px;
+  --safe-bot: env(safe-area-inset-bottom, 16px);
+  --header-h: 58px;
+}
+
+/* ─── Reset & Base ──────────────────────────────────────── */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+
+html, body {
+  height: 100%; width: 100%;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-ui);
+  font-size: 15px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  overflow: hidden;
+}
+
+button { border: none; cursor: pointer; font-family: var(--font-ui); }
+input, textarea { font-family: var(--font-ui); outline: none; border: none; }
+
+/* ─── App Shell ─────────────────────────────────────────── */
+#app {
+  position: relative;
+  width: 100%;
+  max-width: 430px;
+  height: 100dvh;
+  margin: 0 auto;
+  background: var(--bg);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+/* ─── Header ────────────────────────────────────────────── */
+.header {
+  position: relative;
+  z-index: 20;
+  height: var(--header-h);
+  display: flex;
+  align-items: center;
+  padding: 0 20px;
+  gap: 12px;
+  background: linear-gradient(to bottom, var(--bg) 60%, transparent);
+  flex-shrink: 0;
+}
+.header-logo {
+  font-family: var(--font-display);
+  font-style: italic;
+  font-weight: 600;
+  font-size: 28px;
+  font-variation-settings: 'opsz' 9;
+  background: linear-gradient(135deg, var(--gold), var(--rose));
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+  letter-spacing: -0.5px;
+  line-height: 1;
+}
+.header-title {
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: -0.3px;
+  color: var(--text);
+}
+.header-subtitle {
+  font-size: 12px;
+  color: var(--text-2);
+  margin-top: 1px;
+}
+.header-back {
+  width: 38px; height: 38px;
+  display: flex; align-items: center; justify-content: center;
+  background: var(--bg-3);
+  border-radius: 50%;
+  color: var(--text);
+  font-size: 18px;
+  flex-shrink: 0;
+  transition: background 0.15s;
+}
+.header-back:active { background: var(--bg-4); }
+.header-spacer { flex: 1; }
+.header-action {
+  width: 38px; height: 38px;
+  display: flex; align-items: center; justify-content: center;
+  background: var(--bg-3);
+  border-radius: 50%;
+  color: var(--text-2);
+  font-size: 17px;
+  transition: background 0.15s;
+}
+.header-action:active { background: var(--bg-4); }
+
+/* Status pill */
+.status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 20px;
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.2px;
+}
+.status-pill.active {
+  background: rgba(232,160,80,0.12);
+  color: var(--gold);
+  border: 1px solid rgba(232,160,80,0.25);
+}
+.status-pill.active::before {
+  content: '';
+  width: 6px; height: 6px;
+  border-radius: 50%;
+  background: var(--gold);
+  animation: pulse-dot 2s ease-in-out infinite;
+}
+.status-pill.idle {
+  background: rgba(255,255,255,0.05);
+  color: var(--text-3);
+  border: 1px solid var(--border);
+}
+.status-pill.idle::before {
+  content: '';
+  width: 6px; height: 6px;
+  border-radius: 50%;
+  background: var(--text-3);
+}
+@keyframes pulse-dot {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.5; transform: scale(0.85); }
+}
+
+/* ─── Screen System ─────────────────────────────────────── */
+.screen {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  transition: transform 0.32s cubic-bezier(0.4, 0, 0.2, 1),
+              opacity 0.32s cubic-bezier(0.4, 0, 0.2, 1);
+  will-change: transform, opacity;
+}
+.screen.hidden { transform: translateX(100%); opacity: 0; pointer-events: none; }
+.screen.slide-left { transform: translateX(-18%); opacity: 0.4; pointer-events: none; }
+.screen.active { transform: translateX(0); opacity: 1; pointer-events: all; }
+
+/* ─── Scroll Content ────────────────────────────────────── */
+.scroll-area {
+  flex: 1;
+  overflow-y: auto;
+  overflow-x: hidden;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+  padding-bottom: calc(var(--tab-h) + var(--safe-bot) + 16px);
+}
+.scroll-area::-webkit-scrollbar { display: none; }
+
+/* ─── Bottom Tab Bar ────────────────────────────────────── */
+.tab-bar {
+  position: absolute;
+  bottom: 0; left: 0; right: 0;
+  z-index: 100;
+  height: calc(var(--tab-h) + var(--safe-bot));
+  padding-bottom: var(--safe-bot);
+  background: var(--bg-1);
+  border-top: 1px solid var(--border);
+  display: flex;
+  align-items: stretch;
+  /* Frosted effect */
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  background: rgba(14,14,24,0.92);
+}
+.tab-item {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  background: none;
+  color: var(--text-3);
+  font-size: 10.5px;
+  font-weight: 500;
+  letter-spacing: 0.2px;
+  transition: color 0.2s;
+  position: relative;
+  padding-bottom: 4px;
+}
+.tab-item.active { color: var(--gold); }
+.tab-icon {
+  font-size: 22px;
+  line-height: 1;
+  transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+.tab-item.active .tab-icon { transform: scale(1.15); }
+.tab-badge {
+  position: absolute;
+  top: 6px;
+  right: calc(50% - 18px);
+  min-width: 17px; height: 17px;
+  padding: 0 4px;
+  border-radius: 9px;
+  background: var(--rose);
+  color: white;
+  font-size: 10px;
+  font-weight: 700;
+  display: flex; align-items: center; justify-content: center;
+  border: 2px solid var(--bg-1);
+}
+.tab-indicator {
+  position: absolute;
+  top: 0;
+  width: 28px; height: 2.5px;
+  background: linear-gradient(90deg, var(--gold), var(--rose));
+  border-radius: 0 0 3px 3px;
+  opacity: 0;
+  transition: opacity 0.2s, left 0.3s cubic-bezier(0.4,0,0.2,1);
+}
+.tab-item.active .tab-indicator { opacity: 1; }
+
+/* ─── Conversation List ─────────────────────────────────── */
+.conv-list { padding: 8px 0 0; }
+
+.conv-item {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 13px 20px;
+  background: transparent;
+  border: none;
+  width: 100%;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.15s;
+  position: relative;
+}
+.conv-item:active { background: var(--bg-2); }
+
+.avatar {
+  flex-shrink: 0;
+  width: 52px; height: 52px;
+  border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  font-family: var(--font-display);
+  font-style: italic;
+  font-size: 20px;
+  font-weight: 600;
+  position: relative;
+}
+.avatar-ring {
+  position: absolute;
+  inset: -2px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, var(--gold), var(--rose));
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+.avatar.has-pending .avatar-ring { opacity: 1; }
+.avatar-inner {
+  position: relative;
+  z-index: 1;
+  width: 100%; height: 100%;
+  border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  background: var(--bg-3);
+  font-size: 20px;
+}
+.avatar.has-pending .avatar-inner { border: 2px solid var(--bg); }
+
+.conv-body { flex: 1; min-width: 0; }
+.conv-name {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.conv-preview {
+  font-size: 13px;
+  color: var(--text-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin-top: 2px;
+}
+.conv-preview.ai-draft {
+  color: var(--gold);
+}
+.conv-preview.ai-draft::before {
+  content: '✦ ';
+  font-size: 10px;
+}
+.conv-meta {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+  flex-shrink: 0;
+}
+.conv-time { font-size: 11.5px; color: var(--text-3); }
+.draft-chip {
+  font-size: 10.5px;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 10px;
+  background: var(--gold-glow);
+  color: var(--gold);
+  border: 1px solid rgba(232,160,80,0.2);
+  white-space: nowrap;
+}
+.draft-chip.unread {
+  background: rgba(208,101,133,0.12);
+  color: var(--rose);
+  border-color: rgba(208,101,133,0.2);
+}
+
+.section-label {
+  padding: 18px 20px 8px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 1.2px;
+  text-transform: uppercase;
+  color: var(--text-3);
+}
+
+.divider {
+  height: 1px;
+  background: var(--border);
+  margin: 0 20px;
+}
+
+/* ─── Chat Screen ───────────────────────────────────────── */
+.chat-messages {
+  flex: 1;
+  overflow-y: auto;
+  overflow-x: hidden;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+  padding: 8px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.chat-messages::-webkit-scrollbar { display: none; }
+
+.msg-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  animation: msg-in 0.25s ease both;
+}
+.msg-row.other { align-self: flex-start; }
+.msg-row.self { align-self: flex-end; flex-direction: row-reverse; }
+@keyframes msg-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+.msg-avatar {
+  width: 30px; height: 30px;
+  border-radius: 50%;
+  background: var(--bg-3);
+  display: flex; align-items: center; justify-content: center;
+  font-size: 13px;
+  flex-shrink: 0;
+  margin-bottom: 2px;
+}
+
+.msg-bubble {
+  max-width: 72%;
+  padding: 10px 14px;
+  border-radius: var(--r-lg);
+  font-size: 14.5px;
+  line-height: 1.55;
+  position: relative;
+}
+.msg-row.other .msg-bubble {
+  background: var(--bg-3);
+  border-radius: var(--r-lg) var(--r-lg) var(--r-lg) 4px;
+  color: var(--text);
+}
+.msg-row.self .msg-bubble {
+  background: var(--bg-4);
+  border-radius: var(--r-lg) var(--r-lg) 4px var(--r-lg);
+  color: var(--text);
+  border: 1px solid var(--border-md);
+}
+.msg-time {
+  font-size: 10.5px;
+  color: var(--text-3);
+  align-self: flex-end;
+  margin-bottom: 4px;
+  flex-shrink: 0;
+}
+
+.typing-indicator {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 0;
+}
+.typing-dots {
+  display: flex;
+  gap: 4px;
+  padding: 10px 14px;
+  background: var(--bg-3);
+  border-radius: var(--r-lg) var(--r-lg) var(--r-lg) 4px;
+}
+.typing-dots span {
+  width: 7px; height: 7px;
+  border-radius: 50%;
+  background: var(--text-3);
+  animation: typing-bounce 1.4s ease-in-out infinite;
+}
+.typing-dots span:nth-child(2) { animation-delay: 0.2s; }
+.typing-dots span:nth-child(3) { animation-delay: 0.4s; }
+@keyframes typing-bounce {
+  0%, 60%, 100% { transform: translateY(0); opacity: 0.4; }
+  30% { transform: translateY(-5px); opacity: 1; }
+}
+
+/* ─── AI Panel ──────────────────────────────────────────── */
+.ai-panel {
+  position: absolute;
+  left: 0; right: 0;
+  bottom: calc(var(--tab-h) + var(--safe-bot));
+  z-index: 50;
+  background: var(--bg-1);
+  border-top: 1px solid var(--border);
+  border-radius: var(--r-xl) var(--r-xl) 0 0;
+  padding: 0 0 12px;
+  transition: transform 0.38s cubic-bezier(0.4, 0, 0.2, 1),
+              box-shadow 0.38s ease;
+  will-change: transform;
+  box-shadow: 0 -20px 60px rgba(0,0,0,0.5);
+}
+.ai-panel.collapsed { transform: translateY(calc(100% - 70px)); }
+.ai-panel.expanded  { transform: translateY(0); }
+
+/* Glow border animation */
+.ai-panel.glowing {
+  box-shadow: 0 -20px 60px rgba(0,0,0,0.5),
+              0 -1px 0 0 rgba(232,160,80,0.6),
+              0 0 40px -10px rgba(232,160,80,0.25);
+}
+
+.ai-panel-handle {
+  height: 36px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  user-select: none;
+  flex-shrink: 0;
+}
+.ai-panel-handle-bar {
+  width: 36px; height: 4px;
+  border-radius: 2px;
+  background: var(--bg-4);
+  transition: background 0.2s, width 0.2s;
+}
+.ai-panel:hover .ai-panel-handle-bar { background: var(--bg-3); }
+
+.ai-panel-header {
+  padding: 0 16px 12px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.ai-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1;
+}
+.ai-label-icon {
+  width: 28px; height: 28px;
+  border-radius: 8px;
+  background: linear-gradient(135deg, var(--gold), var(--rose));
+  display: flex; align-items: center; justify-content: center;
+  font-size: 14px;
+  flex-shrink: 0;
+}
+.ai-label-text {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-2);
+  letter-spacing: 0.2px;
+}
+.ai-mode-badge {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 3px 9px;
+  border-radius: 12px;
+  background: var(--bg-3);
+  color: var(--text-3);
+  border: 1px solid var(--border);
+  letter-spacing: 0.5px;
+}
+.ai-mode-badge.mode-a {
+  background: rgba(232,160,80,0.1);
+  color: var(--gold);
+  border-color: rgba(232,160,80,0.2);
+}
+
+.ai-suggestion-box {
+  margin: 0 16px;
+  padding: 14px 16px;
+  background: var(--bg-2);
+  border-radius: var(--r-md);
+  border: 1px solid var(--border);
+  min-height: 72px;
+  position: relative;
+  transition: border-color 0.3s, box-shadow 0.3s;
+}
+.ai-suggestion-box.active {
+  border-color: rgba(232,160,80,0.3);
+  box-shadow: 0 0 0 1px rgba(232,160,80,0.15),
+              inset 0 0 20px rgba(232,160,80,0.04);
+}
+.ai-suggestion-text {
+  font-size: 15px;
+  color: var(--text);
+  line-height: 1.6;
+  min-height: 46px;
+}
+.ai-suggestion-text .cursor {
+  display: inline-block;
+  width: 2px; height: 16px;
+  background: var(--gold);
+  border-radius: 1px;
+  margin-left: 1px;
+  vertical-align: text-bottom;
+  animation: blink 1s step-end infinite;
+}
+@keyframes blink { 0%, 100% { opacity: 1; } 50% { opacity: 0; } }
+
+.ai-suggestion-placeholder {
+  font-size: 14px;
+  color: var(--text-3);
+  font-style: italic;
+}
+.ai-strategy-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 10px;
+  font-size: 11px;
+  color: var(--text-3);
+  background: var(--bg-3);
+  padding: 3px 9px;
+  border-radius: 8px;
+}
+.ai-strategy-tag .dot {
+  width: 5px; height: 5px;
+  border-radius: 50%;
+  background: var(--gold);
+}
+
+.ai-actions {
+  display: flex;
+  gap: 8px;
+  padding: 10px 16px 0;
+  flex-wrap: nowrap;
+}
+.btn-icon {
+  width: 44px; height: 44px;
+  border-radius: var(--r-sm);
+  background: var(--bg-3);
+  color: var(--text-2);
+  font-size: 17px;
+  display: flex; align-items: center; justify-content: center;
+  flex-shrink: 0;
+  transition: background 0.15s, color 0.15s, transform 0.12s;
+  border: 1px solid var(--border);
+}
+.btn-icon:active { transform: scale(0.92); background: var(--bg-4); }
+.btn-icon.success { color: #5CD87A; border-color: rgba(92,216,122,0.3); background: rgba(92,216,122,0.08); }
+
+.btn-generate {
+  flex: 1;
+  height: 52px;
+  border-radius: var(--r-md);
+  background: linear-gradient(135deg, var(--gold) 0%, var(--rose) 100%);
+  color: #09090F;
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0.2px;
+  display: flex; align-items: center; justify-content: center;
+  gap: 7px;
+  transition: transform 0.15s, box-shadow 0.15s, opacity 0.15s;
+  box-shadow: 0 4px 20px rgba(232,160,80,0.3);
+  position: relative;
+  overflow: hidden;
+}
+.btn-generate::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(135deg, rgba(255,255,255,0.15) 0%, transparent 60%);
+  border-radius: inherit;
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+.btn-generate:active { transform: scale(0.97); box-shadow: 0 2px 10px rgba(232,160,80,0.2); }
+.btn-generate:active::after { opacity: 1; }
+.btn-generate.loading {
+  pointer-events: none;
+  opacity: 0.8;
+}
+.btn-generate.loading .btn-gen-icon { animation: spin 0.8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* Shimmer on generate button */
+@keyframes shimmer {
+  0% { transform: translateX(-100%) skewX(-15deg); }
+  100% { transform: translateX(200%) skewX(-15deg); }
+}
+.btn-generate .shimmer {
+  position: absolute;
+  top: 0; left: 0;
+  width: 50%; height: 100%;
+  background: linear-gradient(90deg, transparent, rgba(255,255,255,0.25), transparent);
+  animation: shimmer 2.5s ease-in-out infinite;
+  pointer-events: none;
+}
+
+/* Collapsed panel CTA */
+.ai-panel-peek {
+  padding: 0 16px;
+  height: 70px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  cursor: pointer;
+}
+.ai-panel-peek-text {
+  flex: 1;
+  font-size: 13.5px;
+  color: var(--text-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ai-panel-peek-text.has-draft {
+  color: var(--gold);
+  font-weight: 500;
+}
+
+/* ─── Profile Screen ────────────────────────────────────── */
+.profile-grid { padding: 12px 16px; display: flex; flex-direction: column; gap: 10px; }
+
+.profile-card {
+  background: var(--bg-2);
+  border-radius: var(--r-lg);
+  border: 1px solid var(--border);
+  overflow: hidden;
+  transition: transform 0.15s, box-shadow 0.15s;
+}
+.profile-card:active { transform: scale(0.98); }
+.profile-card-header {
+  padding: 16px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.profile-card-avatar {
+  width: 48px; height: 48px;
+  border-radius: 14px;
+  background: var(--bg-3);
+  display: flex; align-items: center; justify-content: center;
+  font-family: var(--font-display);
+  font-style: italic;
+  font-size: 22px;
+  font-weight: 600;
+}
+.profile-card-info { flex: 1; min-width: 0; }
+.profile-card-name {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text);
+}
+.profile-card-meta {
+  font-size: 12px;
+  color: var(--text-3);
+  margin-top: 2px;
+}
+.profile-card-status {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 3px 9px;
+  border-radius: 10px;
+}
+.status-ready {
+  background: rgba(92,216,122,0.1);
+  color: #5CD87A;
+  border: 1px solid rgba(92,216,122,0.2);
+}
+.status-building {
+  background: var(--gold-glow);
+  color: var(--gold);
+  border: 1px solid rgba(232,160,80,0.2);
+}
+
+.profile-card-body {
+  padding: 0 16px 16px;
+  font-size: 13px;
+  color: var(--text-2);
+  line-height: 1.6;
+}
+.profile-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+}
+.tag {
+  font-size: 11.5px;
+  padding: 3px 10px;
+  border-radius: 8px;
+  background: var(--bg-3);
+  color: var(--text-2);
+  border: 1px solid var(--border);
+}
+.tag.accent {
+  background: rgba(232,160,80,0.1);
+  color: var(--gold);
+  border-color: rgba(232,160,80,0.2);
+}
+
+.profile-card-footer {
+  padding: 10px 16px;
+  border-top: 1px solid var(--border);
+  display: flex;
+  gap: 8px;
+}
+.btn-sm {
+  height: 34px;
+  padding: 0 14px;
+  border-radius: 8px;
+  font-size: 12.5px;
+  font-weight: 600;
+  display: flex; align-items: center; justify-content: center;
+  gap: 5px;
+  transition: transform 0.12s, background 0.15s;
+  border: 1px solid var(--border);
+}
+.btn-sm:active { transform: scale(0.95); }
+.btn-sm.primary {
+  background: linear-gradient(135deg, var(--gold), var(--rose));
+  color: #09090F;
+  border: none;
+  flex: 1;
+}
+.btn-sm.ghost {
+  background: transparent;
+  color: var(--text-2);
+}
+.btn-sm.ghost:active { background: var(--bg-3); }
+
+/* Add profile FAB */
+.add-fab {
+  position: absolute;
+  right: 20px;
+  bottom: calc(var(--tab-h) + var(--safe-bot) + 20px);
+  z-index: 60;
+  width: 54px; height: 54px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, var(--gold), var(--rose));
+  color: #09090F;
+  font-size: 24px;
+  display: flex; align-items: center; justify-content: center;
+  box-shadow: 0 6px 24px rgba(232,160,80,0.4);
+  transition: transform 0.2s cubic-bezier(0.34,1.56,0.64,1);
+  font-weight: 300;
+  line-height: 1;
+}
+.add-fab:active { transform: scale(0.9); }
+
+/* ─── Settings Screen ───────────────────────────────────── */
+.settings-section { padding: 16px 16px 0; }
+.settings-label {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 1.2px;
+  text-transform: uppercase;
+  color: var(--text-3);
+  padding: 0 4px 8px;
+}
+.settings-card {
+  background: var(--bg-2);
+  border-radius: var(--r-lg);
+  border: 1px solid var(--border);
+  overflow: hidden;
+}
+.settings-row {
+  padding: 14px 16px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  border-bottom: 1px solid var(--border);
+  cursor: pointer;
+  transition: background 0.15s;
+}
+.settings-row:last-child { border-bottom: none; }
+.settings-row:active { background: var(--bg-3); }
+.settings-row-icon {
+  width: 34px; height: 34px;
+  border-radius: 9px;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 17px;
+  flex-shrink: 0;
+}
+.settings-row-body { flex: 1; }
+.settings-row-title { font-size: 14.5px; font-weight: 500; color: var(--text); }
+.settings-row-desc { font-size: 12px; color: var(--text-3); margin-top: 1px; }
+.settings-row-right { color: var(--text-3); font-size: 15px; }
+
+/* Mode toggle */
+.mode-toggle {
+  display: flex;
+  background: var(--bg-3);
+  border-radius: 10px;
+  padding: 3px;
+  gap: 2px;
+}
+.mode-btn {
+  flex: 1;
+  height: 32px;
+  border-radius: 8px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-3);
+  background: transparent;
+  transition: all 0.2s;
+}
+.mode-btn.active {
+  background: linear-gradient(135deg, var(--gold), var(--rose));
+  color: #09090F;
+  box-shadow: 0 2px 8px rgba(232,160,80,0.3);
+}
+
+/* Self profile card */
+.self-card {
+  margin: 16px;
+  padding: 20px;
+  background: var(--bg-2);
+  border-radius: var(--r-xl);
+  border: 1px solid var(--border);
+  display: flex;
+  gap: 16px;
+  align-items: center;
+}
+.self-avatar {
+  width: 60px; height: 60px;
+  border-radius: 18px;
+  background: linear-gradient(135deg, var(--bg-3), var(--bg-4));
+  display: flex; align-items: center; justify-content: center;
+  font-size: 28px;
+  border: 2px solid var(--border-md);
+  flex-shrink: 0;
+}
+.self-info { flex: 1; min-width: 0; }
+.self-name { font-size: 17px; font-weight: 700; color: var(--text); }
+.self-desc { font-size: 12.5px; color: var(--text-3); margin-top: 3px; line-height: 1.5; }
+.self-edit-btn {
+  width: 34px; height: 34px;
+  border-radius: 10px;
+  background: var(--bg-3);
+  color: var(--text-2);
+  font-size: 15px;
+  display: flex; align-items: center; justify-content: center;
+  flex-shrink: 0;
+  transition: background 0.15s;
+  border: 1px solid var(--border);
+}
+.self-edit-btn:active { background: var(--bg-4); }
+
+/* Watch status banner */
+.watch-banner {
+  margin: 12px 16px 0;
+  padding: 12px 14px;
+  background: var(--bg-2);
+  border-radius: var(--r-md);
+  border: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.watch-banner-icon {
+  width: 34px; height: 34px;
+  border-radius: 9px;
+  background: var(--gold-glow);
+  display: flex; align-items: center; justify-content: center;
+  font-size: 17px;
+  flex-shrink: 0;
+}
+.watch-banner-body { flex: 1; }
+.watch-banner-title { font-size: 13px; font-weight: 600; color: var(--text); }
+.watch-banner-desc { font-size: 11.5px; color: var(--text-3); margin-top: 2px; }
+.watch-toggle {
+  width: 46px; height: 26px;
+  background: var(--bg-4);
+  border-radius: 13px;
+  position: relative;
+  transition: background 0.2s;
+  flex-shrink: 0;
+  border: 1px solid var(--border);
+}
+.watch-toggle.on {
+  background: var(--gold);
+  border-color: transparent;
+}
+.watch-toggle::after {
+  content: '';
+  position: absolute;
+  top: 3px; left: 3px;
+  width: 18px; height: 18px;
+  border-radius: 50%;
+  background: white;
+  transition: transform 0.2s cubic-bezier(0.34,1.56,0.64,1),
+              box-shadow 0.2s;
+  box-shadow: 0 1px 4px rgba(0,0,0,0.3);
+}
+.watch-toggle.on::after {
+  transform: translateX(20px);
+}
+
+/* Toast */
+.toast {
+  position: absolute;
+  bottom: calc(var(--tab-h) + var(--safe-bot) + 24px);
+  left: 50%;
+  transform: translateX(-50%) translateY(20px);
+  background: rgba(35,35,50,0.95);
+  backdrop-filter: blur(10px);
+  color: var(--text);
+  font-size: 13.5px;
+  font-weight: 500;
+  padding: 10px 18px;
+  border-radius: 24px;
+  border: 1px solid var(--border-md);
+  white-space: nowrap;
+  z-index: 999;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s, transform 0.2s;
+  box-shadow: 0 4px 20px rgba(0,0,0,0.4);
+}
+.toast.visible {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0);
+}
+
+/* Ripple */
+.ripple-effect {
+  position: absolute;
+  border-radius: 50%;
+  transform: scale(0);
+  animation: ripple-anim 0.5s ease-out forwards;
+  background: rgba(255,255,255,0.15);
+  pointer-events: none;
+}
+@keyframes ripple-anim {
+  to { transform: scale(4); opacity: 0; }
+}
+
+/* ─── Animations ─────────────────────────────────────────── */
+@keyframes fadeSlideUp {
+  from { opacity: 0; transform: translateY(12px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+.stagger-in > * {
+  animation: fadeSlideUp 0.3s ease both;
+}
+.stagger-in > *:nth-child(1) { animation-delay: 0.05s; }
+.stagger-in > *:nth-child(2) { animation-delay: 0.10s; }
+.stagger-in > *:nth-child(3) { animation-delay: 0.15s; }
+.stagger-in > *:nth-child(4) { animation-delay: 0.20s; }
+.stagger-in > *:nth-child(5) { animation-delay: 0.25s; }
+.stagger-in > *:nth-child(6) { animation-delay: 0.30s; }
+
+/* Ambient bg gradient */
+.ambient-bg {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  overflow: hidden;
+}
+.ambient-orb {
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(80px);
+  opacity: 0.06;
+}
+.orb-1 {
+  width: 280px; height: 280px;
+  top: -60px; left: -60px;
+  background: var(--gold);
+  animation: orb-drift 12s ease-in-out infinite alternate;
+}
+.orb-2 {
+  width: 220px; height: 220px;
+  top: 30%; right: -80px;
+  background: var(--rose);
+  animation: orb-drift 9s ease-in-out infinite alternate-reverse;
+}
+.orb-3 {
+  width: 180px; height: 180px;
+  bottom: 15%; left: 20%;
+  background: var(--gold);
+  animation: orb-drift 15s ease-in-out infinite alternate;
+  opacity: 0.04;
+}
+@keyframes orb-drift {
+  from { transform: translate(0, 0) scale(1); }
+  to   { transform: translate(20px, 15px) scale(1.05); }
+}
+
+/* ─── Add-profile modal ─────────────────────────────────── */
+.modal-overlay {
+  position: fixed; inset: 0;
+  background: rgba(0,0,0,0.72);
+  z-index: 200;
+  display: flex; align-items: flex-end;
+  opacity: 0; pointer-events: none;
+  transition: opacity 0.22s;
+}
+.modal-overlay.visible { opacity: 1; pointer-events: auto; }
+.modal-sheet {
+  background: var(--bg-2);
+  border-radius: var(--r-xl) var(--r-xl) 0 0;
+  width: 100%;
+  padding: 16px 20px calc(var(--safe-bot) + 20px);
+  border: 1px solid var(--border-md); border-bottom: none;
+  transform: translateY(100%);
+  transition: transform 0.3s cubic-bezier(0.32,0.72,0,1);
+}
+.modal-overlay.visible .modal-sheet { transform: translateY(0); }
+.modal-handle {
+  width: 40px; height: 4px;
+  background: var(--border-md); border-radius: 2px;
+  margin: 0 auto 18px;
+}
+.modal-title { font-size: 17px; font-weight: 700; margin-bottom: 16px; }
+.modal-field { margin-bottom: 12px; }
+.modal-field label { display:block; font-size:12px; color:var(--text-3); margin-bottom:5px; }
+.modal-field input, .modal-field textarea {
+  width:100%; background:var(--bg-3); border:1px solid var(--border);
+  border-radius:12px; padding:11px 14px; color:var(--text); font-size:14px;
+}
+.modal-field textarea { resize:none; height:80px; line-height:1.5; }
+.modal-field input:focus, .modal-field textarea:focus { border-color:var(--gold); outline:none; }
+.modal-upload-btn {
+  width:100%; padding:12px; background:var(--bg-3); border:1px dashed var(--border-md);
+  border-radius:12px; color:var(--text-3); font-size:13px; text-align:center;
+  cursor:pointer; margin-bottom:14px;
+}
+.modal-upload-btn:active { background:var(--bg-4); }
+.modal-submit {
+  width:100%; padding:14px; background:var(--gold); border-radius:14px;
+  color:var(--bg); font-size:16px; font-weight:700; cursor:pointer;
+}
+.modal-submit:active { background:var(--gold-dim); }
+
+/* Draft nav arrows */
+.draft-nav {
+  display:flex; align-items:center; justify-content:space-between;
+  margin-top:10px; padding-top:10px; border-top:1px solid var(--border);
+}
+.draft-nav button {
+  background:var(--bg-3); border:1px solid var(--border); color:var(--text-2);
+  border-radius:8px; padding:4px 12px; font-size:15px; cursor:pointer;
+}
+.draft-nav button:disabled { opacity:0.3; cursor:default; }
+.draft-nav span { font-size:12px; color:var(--text-3); }
+</style>
+</head>
+<body>
+
+<!-- Ambient background -->
+<div class="ambient-bg">
+  <div class="ambient-orb orb-1"></div>
+  <div class="ambient-orb orb-2"></div>
+  <div class="ambient-orb orb-3"></div>
+</div>
+
+<div id="app">
+
+  <!-- ─── Screen: Home ─────────────────────── -->
+  <div id="screen-home" class="screen active">
+    <div class="header">
+      <div class="header-logo">灵</div>
+      <div>
+        <div class="header-title" style="font-size:19px; font-family:var(--font-display); font-style:italic; font-weight:600;">Soul</div>
+      </div>
+      <div class="header-spacer"></div>
+      <div id="poll-status" class="status-pill active" onclick="togglePoll()" style="cursor:pointer;">
+        轮询中
+      </div>
+    </div>
+
+    <div class="scroll-area">
+      <div class="section-label">进行中的对话</div>
+      <div class="conv-list stagger-in" id="conv-list">
+        <div style="padding:32px 24px;text-align:center;color:var(--text-3);font-size:13px;">加载中…</div>
+      </div>
+
+      <div class="section-label" style="margin-top:8px;">今日统计</div>
+      <div style="display:flex; gap:8px; padding:0 16px; margin-bottom:8px;" class="stagger-in">
+        <div style="flex:1; background:var(--bg-2); border-radius:var(--r-md); border:1px solid var(--border); padding:14px; display:flex;flex-direction:column; gap:4px;">
+          <div style="font-size:24px; font-family:var(--font-display); font-weight:600; color:var(--gold);">7</div>
+          <div style="font-size:11.5px; color:var(--text-3);">AI建议生成</div>
+        </div>
+        <div style="flex:1; background:var(--bg-2); border-radius:var(--r-md); border:1px solid var(--border); padding:14px; display:flex;flex-direction:column; gap:4px;">
+          <div style="font-size:24px; font-family:var(--font-display); font-weight:600; color:var(--rose);">5</div>
+          <div style="font-size:11.5px; color:var(--text-3);">已使用回复</div>
+        </div>
+        <div style="flex:1; background:var(--bg-2); border-radius:var(--r-md); border:1px solid var(--border); padding:14px; display:flex;flex-direction:column; gap:4px;">
+          <div style="font-size:24px; font-family:var(--font-display); font-weight:600; color:var(--text);">3</div>
+          <div style="font-size:11.5px; color:var(--text-3);">活跃对话</div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- ─── Screen: Chat ──────────────────────── -->
+  <div id="screen-chat" class="screen hidden">
+    <div class="header">
+      <button class="header-back" onclick="goHome()">←</button>
+      <div id="chat-avatar" style="width:34px;height:34px;border-radius:10px;background:var(--bg-3);display:flex;align-items:center;justify-content:center;font-size:17px;flex-shrink:0;"></div>
+      <div>
+        <div class="header-title" id="chat-name">林绵绵</div>
+        <div class="header-subtitle" id="header-subtitle-chat">模式B</div>
+      </div>
+      <div class="header-spacer"></div>
+      <button class="header-action" onclick="showToast('📂 打开档案')">👤</button>
+    </div>
+
+    <div class="chat-messages" id="chat-messages">
+      <!-- Messages injected by JS -->
+    </div>
+
+    <!-- AI Panel -->
+    <div class="ai-panel collapsed" id="ai-panel">
+      <!-- Collapsed peek row -->
+      <div class="ai-panel-peek" id="panel-peek" onclick="togglePanel()">
+        <div class="ai-label">
+          <div class="ai-label-icon">✦</div>
+          <div id="peek-text" class="ai-panel-peek-text">点击生成AI回复建议</div>
+        </div>
+        <div class="ai-mode-badge mode-a">模式A</div>
+      </div>
+
+      <!-- Expanded content -->
+      <div id="panel-expanded" style="display:none;">
+        <div class="ai-panel-handle" onclick="collapsePanel()">
+          <div class="ai-panel-handle-bar"></div>
+        </div>
+
+        <div class="ai-panel-header">
+          <div class="ai-label">
+            <div class="ai-label-icon">✦</div>
+            <div class="ai-label-text">AI回复建议</div>
+          </div>
+          <div class="ai-mode-badge mode-a">模式A · 自动填入</div>
+        </div>
+
+        <div class="ai-suggestion-box" id="suggestion-box">
+          <div class="ai-suggestion-text" id="suggestion-text">
+            <span class="ai-suggestion-placeholder">点击下方按钮生成回复建议</span>
+          </div>
+        </div>
+
+        <div class="ai-actions">
+          <button class="btn-icon" id="btn-copy" onclick="copyReply()" title="复制">📋</button>
+          <button class="btn-icon" id="btn-regen" onclick="regenReply()" title="重新生成">↺</button>
+          <button class="btn-generate" id="btn-generate" onclick="generateReply()">
+            <div class="shimmer"></div>
+            <span class="btn-gen-icon">✦</span>
+            <span id="btn-generate-text">生成回复</span>
+          </button>
+        </div>
+
+        <div style="height:8px;"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ─── Screen: Profiles ─────────────────── -->
+  <div id="screen-profile" class="screen hidden">
+    <div class="header">
+      <div class="header-logo">灵</div>
+      <div>
+        <div class="header-title">档案</div>
+        <div class="header-subtitle">对象画像库</div>
+      </div>
+      <div class="header-spacer"></div>
+      <button class="header-action" onclick="showToast('🔍 搜索档案')">🔍</button>
+    </div>
+
+    <div class="scroll-area">
+      <div class="profile-grid stagger-in" id="profile-grid">
+        <div style="padding:32px 24px;text-align:center;color:var(--text-3);font-size:13px;">加载中…</div>
+      </div>
+    </div>
+
+    <button class="add-fab" onclick="showAddProfileModal()">+</button>
+  </div>
+
+  <!-- ─── Screen: Settings ──────────────────── -->
+  <div id="screen-settings" class="screen hidden">
+    <div class="header">
+      <div class="header-logo">灵</div>
+      <div>
+        <div class="header-title">设置</div>
+        <div class="header-subtitle">AI 助手配置</div>
+      </div>
+    </div>
+
+    <div class="scroll-area">
+
+      <!-- Self profile -->
+      <div class="self-card">
+        <div class="self-avatar">😊</div>
+        <div class="self-info">
+          <div class="self-name">我的画像</div>
+          <div class="self-desc">慢热·真诚·看重互动质量<br>偏好从细节切入而非套路</div>
+        </div>
+        <button class="self-edit-btn" onclick="showToast('✏️ 编辑自身画像')">✏️</button>
+      </div>
+
+      <!-- Watch status -->
+      <div class="watch-banner">
+        <div class="watch-banner-icon">📡</div>
+        <div class="watch-banner-body">
+          <div class="watch-banner-title">OCR 自动轮询</div>
+          <div class="watch-banner-desc" id="watch-desc">运行中 · Soul · 每15秒</div>
+        </div>
+        <div class="watch-toggle on" id="watch-toggle" onclick="togglePoll()"></div>
+      </div>
+
+      <!-- Mode selector -->
+      <div class="settings-section">
+        <div class="settings-label">工作模式</div>
+        <div style="background:var(--bg-2); border-radius:var(--r-lg); border:1px solid var(--border); padding:16px;">
+          <div class="mode-toggle">
+            <button class="mode-btn active" id="mode-a-btn" onclick="setMode('A')">模式A · 自动填入</button>
+            <button class="mode-btn" id="mode-b-btn" onclick="setMode('B')">模式B · 审阅发送</button>
+          </div>
+          <div style="margin-top:12px; font-size:12.5px; color:var(--text-3); line-height:1.6;" id="mode-desc">
+            <strong style="color:var(--text-2);">模式A</strong>：检测到新消息后自动生成AI回复并填入输入框，你直接点发送即可。
+          </div>
+        </div>
+      </div>
+
+      <div class="settings-section" style="margin-top:16px;">
+        <div class="settings-label">AI 配置</div>
+        <div class="settings-card">
+          <div class="settings-row" onclick="editServerUrl()">
+            <div class="settings-row-icon" style="background:rgba(232,160,80,0.1);">🔌</div>
+            <div class="settings-row-body">
+              <div class="settings-row-title">服务器地址</div>
+              <div class="settings-row-desc" id="server-url-display">http://127.0.0.1:8080</div>
+            </div>
+            <div class="settings-row-right">›</div>
+          </div>
+          <div class="settings-row">
+            <div class="settings-row-icon" style="background:rgba(208,101,133,0.1);">👁️</div>
+            <div class="settings-row-body">
+              <div class="settings-row-title">视觉识别</div>
+              <div class="settings-row-desc" id="vision-model-display">GLM-4.6V · Z.AI</div>
+            </div>
+          </div>
+          <div class="settings-row">
+            <div class="settings-row-icon" style="background:rgba(96,165,250,0.1);">⏱️</div>
+            <div class="settings-row-body">
+              <div class="settings-row-title">轮询间隔</div>
+              <div class="settings-row-desc" id="poll-interval-display">20 秒</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="settings-section" style="margin-top:16px; margin-bottom:8px;">
+        <div class="settings-label">关于</div>
+        <div class="settings-card">
+          <div class="settings-row" onclick="showToast('灵 v1.0.0')">
+            <div class="settings-row-icon" style="background:var(--gold-glow-sm);">✦</div>
+            <div class="settings-row-body">
+              <div class="settings-row-title">版本</div>
+              <div class="settings-row-desc">v1.0.0</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- ─── Bottom Tab Bar ────────────────────── -->
+  <div class="tab-bar">
+    <button class="tab-item active" id="tab-home" onclick="switchTab('home')">
+      <div class="tab-indicator"></div>
+      <div class="tab-icon">💬</div>
+      <span>对话</span>
+      <div class="tab-badge" id="tab-badge-home">2</div>
+    </button>
+    <button class="tab-item" id="tab-profile" onclick="switchTab('profile')">
+      <div class="tab-indicator"></div>
+      <div class="tab-icon">👥</div>
+      <span>档案</span>
+    </button>
+    <button class="tab-item" id="tab-settings" onclick="switchTab('settings')">
+      <div class="tab-indicator"></div>
+      <div class="tab-icon">⚙️</div>
+      <span>设置</span>
+    </button>
+  </div>
+
+  <!-- Toast -->
+  <div id="toast" class="toast"></div>
+
+  <!-- Add-profile modal -->
+  <div class="modal-overlay" id="add-profile-modal" onclick="hideAddProfileModal(event)">
+    <div class="modal-sheet">
+      <div class="modal-handle"></div>
+      <div class="modal-title">新建档案</div>
+      <div class="modal-field">
+        <label>名字 / ID</label>
+        <input id="add-profile-name" type="text" placeholder="对方昵称或备注">
+      </div>
+      <div class="modal-field">
+        <label>简介（可选）</label>
+        <textarea id="add-profile-text" placeholder="从对方 bio、聊天记录等粘贴…"></textarea>
+      </div>
+      <label class="modal-upload-btn" for="add-profile-file">
+        📷 添加截图（可选）
+        <input id="add-profile-file" type="file" accept="image/*" multiple style="display:none">
+      </label>
+      <div id="add-profile-file-label" style="font-size:12px;color:var(--text-3);text-align:center;margin-bottom:12px;display:none;"></div>
+      <button class="modal-submit" onclick="submitAddProfile()">保存</button>
+    </div>
+  </div>
+
+</div>
+
+<script>
+/* ─── API ────────────────────────────────────────────────── */
+const BASE_URL = localStorage.getItem('server_url') || 'http://127.0.0.1:8080';
+
+async function apiGet(path) {
+  const r = await fetch(BASE_URL + path);
+  if (!r.ok) throw new Error(`${r.status} ${r.statusText}`);
+  return r.json();
+}
+async function apiPost(path, body) {
+  const r = await fetch(BASE_URL + path, {
+    method: 'POST', headers: {'Content-Type':'application/json'},
+    body: JSON.stringify(body ?? {}),
+  });
+  if (!r.ok) throw new Error(`${r.status} ${r.statusText}`);
+  return r.json();
+}
+async function apiPut(path, body) {
+  const r = await fetch(BASE_URL + path, {
+    method: 'PUT', headers: {'Content-Type':'application/json'},
+    body: JSON.stringify(body ?? {}),
+  });
+  if (!r.ok) throw new Error(`${r.status} ${r.statusText}`);
+  return r.json();
+}
+async function apiDelete(path) {
+  const r = await fetch(BASE_URL + path, { method: 'DELETE' });
+  if (!r.ok) throw new Error(`${r.status} ${r.statusText}`);
+  return r.json();
+}
+async function apiPostForm(path, fd) {
+  const r = await fetch(BASE_URL + path, { method: 'POST', body: fd });
+  if (!r.ok) throw new Error(`${r.status} ${r.statusText}`);
+  return r.json();
+}
+
+/* ─── State ─────────────────────────────────────────────── */
+const state = {
+  currentTab: 'home',
+  // chatOpen: { profileId, profileName, turnId, drafts[], draftIndex, latestMessage }
+  chatOpen: null,
+  panelExpanded: false,
+  pollRunning: false,
+  currentMode: 'mode_b',
+  generating: false,
+  currentSuggestion: '',
+  hasSuggestion: false,
+  settings: {},
+};
+
+/* ─── Init ───────────────────────────────────────────────── */
+async function init() {
+  document.getElementById('server-url-display').textContent = BASE_URL;
+  try {
+    await Promise.all([loadWatchStatus(), loadHome()]);
+  } catch(e) {
+    showToast('⚠️ 无法连接服务器');
+  }
+}
+
+/* ─── Home ───────────────────────────────────────────────── */
+async function loadHome() {
+  const list = document.getElementById('conv-list');
+  try {
+    const data = await apiGet('/approvals');
+    const items = (data.items || []).filter(a => a.status === 'pending');
+    renderConvList(items);
+    const badge = document.getElementById('tab-badge-home');
+    if (badge) { badge.textContent = items.length; badge.style.display = items.length ? 'flex' : 'none'; }
+  } catch(e) {
+    list.innerHTML = `<div style="padding:32px 24px;text-align:center;color:var(--text-3);font-size:13px;">⚠️ 连接失败<br><span style="font-size:11px;opacity:.6;">${escHtml(e.message)}</span><br><br><span style="color:var(--gold);font-size:12px;" onclick="loadHome()">点击重试</span></div>`;
+  }
+}
+
+function renderConvList(items) {
+  const list = document.getElementById('conv-list');
+  if (!items.length) {
+    list.innerHTML = '<div style="padding:36px 24px;text-align:center;color:var(--text-3);font-size:13px;">暂无待审批草稿<br><span style="font-size:11.5px;opacity:.7;">AI 检测到新消息后会出现在这里</span></div>';
+    return;
+  }
+  list.innerHTML = '';
+  items.forEach((item, i) => {
+    const pid = item.profile_id || '';
+    const name = item.profile_name || item.profile_id || '未知';
+    const turnId = item.turn_id;
+    const msg = item.latest_message || '';
+    const drafts = (item.drafts || []).map(d => typeof d === 'string' ? d : (d.text || ''));
+    const hasDraft = drafts.length > 0;
+    const initial = name.slice(0,1).toUpperCase();
+    const timeStr = fmtTime(item.created_at);
+
+    if (i > 0) { const d = document.createElement('div'); d.className = 'divider'; list.appendChild(d); }
+
+    const btn = document.createElement('button');
+    btn.className = 'conv-item';
+    btn.onclick = () => openChat({ pid, name, turnId, drafts, msg });
+    btn.innerHTML = `
+      <div class="avatar ${hasDraft ? 'has-pending' : ''}" style="width:52px;height:52px;">
+        ${hasDraft ? '<div class="avatar-ring"></div>' : ''}
+        <div class="avatar-inner" style="background:var(--bg-3);color:var(--text-2);font-size:17px;font-weight:700;">${escHtml(initial)}</div>
+      </div>
+      <div class="conv-body">
+        <div class="conv-name">${escHtml(name)}</div>
+        <div class="conv-preview ${hasDraft ? 'ai-draft' : ''}">${escHtml(msg || (hasDraft ? drafts[0] : '暂无消息')).slice(0,60)}</div>
+      </div>
+      <div class="conv-meta">
+        <div class="conv-time">${timeStr}</div>
+        ${hasDraft ? '<div class="draft-chip">AI草稿</div>' : '<div class="draft-chip unread">待回复</div>'}
+      </div>`;
+    list.appendChild(btn);
+  });
+}
+
+function fmtTime(iso) {
+  if (!iso) return '';
+  try {
+    const diff = Date.now() - new Date(iso).getTime();
+    const m = Math.floor(diff / 60000);
+    if (m < 1) return '刚刚';
+    if (m < 60) return m + '分钟前';
+    const h = Math.floor(m / 60);
+    if (h < 24) return h + '小时前';
+    return Math.floor(h / 24) + '天前';
+  } catch { return ''; }
+}
+
+/* ─── Navigation ─────────────────────────────────────────── */
+function switchTab(tab) {
+  if (tab === state.currentTab && tab !== 'home') return;
+  if (state.chatOpen) { goHome(); return; }
+  document.getElementById(`tab-${state.currentTab}`).classList.remove('active');
+  document.getElementById(`screen-${state.currentTab}`).className = 'screen slide-left';
+  setTimeout(() => {
+    document.getElementById(`screen-${state.currentTab}`).className = 'screen hidden';
+    state.currentTab = tab;
+    document.getElementById(`tab-${tab}`).classList.add('active');
+    document.getElementById(`screen-${tab}`).className = 'screen active';
+    if (tab === 'profile') loadProfiles();
+    if (tab === 'settings') loadSettings();
+  }, 50);
+}
+
+/* ─── Chat ───────────────────────────────────────────────── */
+function openChat({ pid, name, turnId, drafts, msg }) {
+  state.chatOpen = { pid, name, turnId, drafts, msg, draftIndex: 0 };
+
+  document.getElementById('chat-name').textContent = name;
+  const av = document.getElementById('chat-avatar');
+  av.textContent = name.slice(0,1).toUpperCase();
+  av.style.cssText = 'background:var(--bg-3);color:var(--text-2);font-size:15px;font-weight:700;';
+  const sub = document.getElementById('header-subtitle-chat');
+  if (sub) sub.textContent = turnId ? `Turn #${turnId}` : state.currentMode === 'mode_a' ? '模式A' : '模式B';
+
+  const container = document.getElementById('chat-messages');
+  container.innerHTML = '';
+  if (msg) container.appendChild(createMsgEl('other', msg, '刚刚'));
+  setTimeout(() => container.scrollTop = container.scrollHeight, 80);
+
+  if (drafts && drafts.length) {
+    state.hasSuggestion = true;
+    state.currentSuggestion = drafts[0];
+    document.getElementById('peek-text').textContent = drafts[0].slice(0,28) + '…';
+    document.getElementById('peek-text').classList.add('has-draft');
+  } else {
+    state.hasSuggestion = false;
+    state.currentSuggestion = '';
+    document.getElementById('peek-text').textContent = '点击生成AI回复建议';
+    document.getElementById('peek-text').classList.remove('has-draft');
+  }
+  document.getElementById('ai-panel').className = 'ai-panel collapsed';
+  document.getElementById('panel-peek').style.display = 'flex';
+  document.getElementById('panel-expanded').style.display = 'none';
+  state.panelExpanded = false;
+
+  document.getElementById('screen-home').classList.add('slide-left');
+  const chatScreen = document.getElementById('screen-chat');
+  chatScreen.classList.remove('hidden');
+  setTimeout(() => chatScreen.classList.add('active'), 20);
+  container.style.paddingBottom = '84px';
+}
+
+function goHome() {
+  document.getElementById('screen-chat').classList.remove('active');
+  document.getElementById('screen-chat').classList.add('hidden');
+  document.getElementById('screen-home').classList.remove('slide-left');
+  state.chatOpen = null; state.panelExpanded = false; state.generating = false;
+  collapsePanel(true);
+  loadHome();
+}
+
+function createMsgEl(role, text, time) {
+  const row = document.createElement('div');
+  row.className = `msg-row ${role}`;
+  const initial = state.chatOpen ? escHtml(state.chatOpen.name.slice(0,1).toUpperCase()) : '?';
+  if (role === 'other') {
+    row.innerHTML = `<div class="msg-avatar" style="font-size:13px;font-weight:700;">${initial}</div><div class="msg-bubble">${escHtml(text)}</div><div class="msg-time">${time}</div>`;
+  } else {
+    row.innerHTML = `<div class="msg-time">${time}</div><div class="msg-bubble">${escHtml(text)}</div>`;
+  }
+  return row;
+}
+
+function escHtml(s) {
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+/* ─── AI Panel ───────────────────────────────────────────── */
+function togglePanel() { state.panelExpanded ? collapsePanel() : expandPanel(); }
+
+function expandPanel() {
+  state.panelExpanded = true;
+  document.getElementById('panel-peek').style.display = 'none';
+  document.getElementById('panel-expanded').style.display = 'block';
+  document.getElementById('ai-panel').className = 'ai-panel expanded';
+  if (state.hasSuggestion && state.currentSuggestion) {
+    document.getElementById('suggestion-text').textContent = state.currentSuggestion;
+    document.getElementById('suggestion-box').classList.add('active');
+    renderDraftNav();
+  }
+  const msgs = document.getElementById('chat-messages');
+  msgs.style.paddingBottom = '240px';
+  setTimeout(() => msgs.scrollTop = msgs.scrollHeight, 50);
+}
+
+function collapsePanel() {
+  state.panelExpanded = false;
+  document.getElementById('ai-panel').className = 'ai-panel collapsed';
+  document.getElementById('panel-peek').style.display = 'flex';
+  document.getElementById('panel-expanded').style.display = 'none';
+  document.getElementById('chat-messages').style.paddingBottom = '84px';
+}
+
+function renderDraftNav() {
+  const drafts = state.chatOpen?.drafts;
+  if (!drafts || drafts.length <= 1) return;
+  const box = document.getElementById('suggestion-box');
+  let nav = box.querySelector('.draft-nav');
+  if (!nav) { nav = document.createElement('div'); nav.className = 'draft-nav'; box.appendChild(nav); }
+  const idx = state.chatOpen.draftIndex;
+  nav.innerHTML = `
+    <button onclick="shiftDraft(-1)" ${idx===0?'disabled':''}>‹ 上一条</button>
+    <span>${idx+1} / ${drafts.length}</span>
+    <button onclick="shiftDraft(1)" ${idx===drafts.length-1?'disabled':''}>下一条 ›</button>`;
+}
+
+function shiftDraft(delta) {
+  if (!state.chatOpen) return;
+  const next = state.chatOpen.draftIndex + delta;
+  if (next < 0 || next >= state.chatOpen.drafts.length) return;
+  state.chatOpen.draftIndex = next;
+  state.currentSuggestion = state.chatOpen.drafts[next];
+  document.getElementById('suggestion-text').textContent = state.currentSuggestion;
+  document.getElementById('suggestion-box').classList.add('active');
+  renderDraftNav();
+}
+
+/* ─── Generate / Fill ────────────────────────────────────── */
+async function generateReply() {
+  if (state.generating) return;
+  if (!state.panelExpanded) { expandPanel(); setTimeout(generateReply, 300); return; }
+
+  // If we already have a draft, fill instead
+  if (state.hasSuggestion && state.currentSuggestion && state.chatOpen?.turnId) {
+    await fillReply(); return;
+  }
+
+  state.generating = true;
+  const btn = document.getElementById('btn-generate');
+  const btnText = document.getElementById('btn-generate-text');
+  const textEl = document.getElementById('suggestion-text');
+  const box = document.getElementById('suggestion-box');
+  const panel = document.getElementById('ai-panel');
+
+  btn.classList.add('loading'); btnText.textContent = '生成中…';
+  textEl.innerHTML = '<span class="cursor"></span>'; box.classList.remove('active');
+  box.querySelector('.draft-nav')?.remove();
+
+  try {
+    const pid = state.chatOpen?.pid || '';
+    let drafts = [];
+
+    if (state.chatOpen?.turnId && state.chatOpen.drafts?.length) {
+      const res = await apiPost('/drafts/regenerate', { turn_id: state.chatOpen.turnId, profile_id: pid, force_generate: true });
+      drafts = (res.drafts || []).map(d => typeof d === 'string' ? d : d.text || '');
+      if (state.chatOpen) { state.chatOpen.drafts = drafts; state.chatOpen.draftIndex = 0; }
+    } else {
+      const pkgs = state.settings?.watch_packages || ['com.soulapp.android'];
+      await apiPost('/watch/trigger', { package_name: pkgs[0], profile_id: pid, force_generate: true, auto_fill: false });
+      // Poll up to 30s for draft
+      for (let i = 0; i < 15; i++) {
+        await new Promise(r => setTimeout(r, 2000));
+        const cur = await apiGet('/drafts/current');
+        if (cur.turn_id && cur.drafts?.length) {
+          drafts = cur.drafts.map(d => typeof d === 'string' ? d : d.text || '');
+          if (state.chatOpen) { state.chatOpen.turnId = cur.turn_id; state.chatOpen.drafts = drafts; state.chatOpen.draftIndex = 0; }
+          break;
+        }
+      }
+    }
+
+    if (!drafts.length) throw new Error('服务器未返回草稿');
+    const reply = drafts[0];
+    state.currentSuggestion = reply; state.hasSuggestion = true;
+
+    typeOut(textEl, reply, () => {
+      box.classList.add('active'); renderDraftNav();
+      panel.classList.add('glowing'); setTimeout(() => panel.classList.remove('glowing'), 1200);
+      document.getElementById('peek-text').textContent = reply.slice(0,28) + '…';
+      document.getElementById('peek-text').classList.add('has-draft');
+      btn.classList.remove('loading'); btnText.textContent = '填入输入框';
+      state.generating = false;
+    });
+  } catch(e) {
+    btn.classList.remove('loading'); btnText.textContent = '生成失败，重试';
+    textEl.textContent = e.message; showToast('⚠️ ' + e.message);
+    state.generating = false;
+  }
+}
+
+async function fillReply() {
+  if (!state.currentSuggestion || !state.chatOpen?.turnId) { showToast('暂无草稿可填入'); return; }
+  const btn = document.getElementById('btn-generate');
+  const btnText = document.getElementById('btn-generate-text');
+  btn.classList.add('loading'); btnText.textContent = '填入中…';
+  try {
+    await apiPost('/drafts/fill', { turn_id: state.chatOpen.turnId, final_reply: state.currentSuggestion, profile_id: state.chatOpen.pid });
+    btnText.textContent = '已填入 ✓';
+    btn.classList.remove('loading');
+    btn.style.cssText = 'background:rgba(92,216,122,0.15);color:#5CD87A;box-shadow:0 4px 20px rgba(92,216,122,0.2);border:1px solid rgba(92,216,122,0.3);';
+    showToast('✦ 已填入输入框，请手动点发送');
+    setTimeout(() => { btn.style.cssText = ''; btnText.textContent = '重新生成'; }, 3000);
+  } catch(e) {
+    btn.classList.remove('loading'); btnText.textContent = '填入失败，重试';
+    showToast('⚠️ ' + e.message);
+  }
+}
+
+async function regenReply() {
+  if (state.generating) return;
+  state.hasSuggestion = false; state.currentSuggestion = '';
+  const btn = document.getElementById('btn-generate');
+  btn.style.cssText = ''; document.getElementById('btn-generate-text').textContent = '生成回复';
+  if (state.chatOpen?.turnId) {
+    await apiPost('/approvals/' + state.chatOpen.turnId + '/reject-regenerate', { profile_id: state.chatOpen.pid }).catch(() => {});
+    state.chatOpen.turnId = null; state.chatOpen.drafts = [];
+  }
+  await generateReply();
+}
+
+async function copyReply() {
+  if (!state.currentSuggestion) { showToast('暂无建议可复制'); return; }
+  try { await navigator.clipboard.writeText(state.currentSuggestion); } catch {}
+  showToast('✓ 已复制');
+  const btn = document.getElementById('btn-copy');
+  btn.classList.add('success'); btn.textContent = '✓';
+  setTimeout(() => { btn.classList.remove('success'); btn.textContent = '📋'; }, 1800);
+}
+
+/* ─── Watch / Poll ───────────────────────────────────────── */
+async function loadWatchStatus() {
+  try {
+    const [ws, s] = await Promise.all([apiGet('/watch/status'), apiGet('/settings')]);
+    state.pollRunning = ws.running === true;
+    state.settings = s;
+    state.currentMode = s.approval_mode || 'mode_b';
+    updatePollUI();
+  } catch(e) { console.warn('loadWatchStatus:', e.message); }
+}
+
+async function togglePoll() {
+  try {
+    if (state.pollRunning) { await apiPost('/watch/stop'); state.pollRunning = false; }
+    else { await apiPost('/watch/start'); state.pollRunning = true; }
+    updatePollUI();
+    showToast(state.pollRunning ? '📡 OCR轮询已启动' : '⏸ OCR轮询已停止');
+  } catch(e) { showToast('⚠️ ' + e.message); }
+}
+
+function updatePollUI() {
+  const on = state.pollRunning;
+  document.getElementById('watch-toggle')?.classList.toggle('on', on);
+  const pkg = (state.settings?.watch_packages || [])[0] || '';
+  const pkgLabel = pkg.includes('soulapp') ? 'Soul' : pkg.includes('tantan') ? '探探' : pkg.split('.').pop() || 'App';
+  const interval = state.settings?.poll_interval_seconds || 20;
+  const desc = document.getElementById('watch-desc');
+  if (desc) desc.textContent = on ? `运行中 · ${pkgLabel} · 每${interval}秒` : '已停止';
+  const pill = document.getElementById('poll-status');
+  if (pill) { pill.textContent = on ? '轮询中' : '已停止'; pill.className = on ? 'status-pill active' : 'status-pill idle'; }
+}
+
+/* ─── Mode Switch ────────────────────────────────────────── */
+async function setMode(mode) {
+  state.currentMode = mode === 'A' ? 'mode_a' : 'mode_b';
+  document.getElementById('mode-a-btn').classList.toggle('active', mode === 'A');
+  document.getElementById('mode-b-btn').classList.toggle('active', mode === 'B');
+  const desc = document.getElementById('mode-desc');
+  desc.innerHTML = mode === 'A'
+    ? '<strong style="color:var(--text-2);">模式A</strong>：检测到新消息后自动生成AI回复并填入输入框，你直接点发送即可。'
+    : '<strong style="color:var(--text-2);">模式B</strong>：AI生成建议后等待你审阅，确认后再填入并发送，全程你把控节奏。';
+  try {
+    await apiPut('/settings', { approval_mode: state.currentMode });
+    state.settings.approval_mode = state.currentMode;
+    showToast(`已切换到模式${mode}`);
+  } catch(e) { showToast('⚠️ 保存失败: ' + e.message); }
+}
+
+/* ─── Profiles ───────────────────────────────────────────── */
+async function loadProfiles() {
+  const grid = document.getElementById('profile-grid');
+  grid.innerHTML = '<div style="padding:32px 24px;text-align:center;color:var(--text-3);font-size:13px;">加载中…</div>';
+  try {
+    const data = await apiGet('/profiles/dossiers?limit=200');
+    const items = data.items || [];
+    if (!items.length) { grid.innerHTML = '<div style="padding:40px 24px;text-align:center;color:var(--text-3);font-size:13px;">还没有档案<br><span style="font-size:11.5px;opacity:.7;">点击右下角 + 建立新档案</span></div>'; return; }
+    grid.innerHTML = '';
+    items.forEach(item => {
+      const pid = item.profile_id || '';
+      const name = item.display_name || pid;
+      const text = item.dossier_text || '';
+      const initial = name.slice(0,1).toUpperCase();
+      const card = document.createElement('div');
+      card.className = 'profile-card';
+      card.innerHTML = `
+        <div class="profile-card-header">
+          <div class="profile-card-avatar" style="background:var(--bg-3);color:var(--text-2);font-size:18px;font-weight:700;">${escHtml(initial)}</div>
+          <div class="profile-card-info">
+            <div class="profile-card-name">${escHtml(name)}</div>
+            <div class="profile-card-meta">${escHtml(pid)}</div>
+          </div>
+          <div class="profile-card-status ${text ? 'status-ready' : 'status-building'}">${text ? '已建档' : '建档中'}</div>
+        </div>
+        ${text ? `<div class="profile-card-body">${escHtml(text.slice(0,120))}${text.length>120?'…':''}</div>` : ''}
+        <div class="profile-card-footer">
+          <button class="btn-sm ghost" onclick="event.stopPropagation();uploadMore('${escHtml(pid)}','${escHtml(name)}')">📷 补充资料</button>
+          <button class="btn-sm ghost" onclick="event.stopPropagation();deleteProfile('${escHtml(pid)}','${escHtml(name)}')">🗑️</button>
+        </div>`;
+      grid.appendChild(card);
+    });
+  } catch(e) { grid.innerHTML = `<div style="padding:32px 24px;text-align:center;color:var(--text-3);font-size:13px;">⚠️ 加载失败<br><span style="font-size:11px;">${escHtml(e.message)}</span></div>`; }
+}
+
+async function deleteProfile(pid, name) {
+  if (!confirm(`确定删除 ${name} 的档案？`)) return;
+  try { await apiDelete('/profiles/' + encodeURIComponent(pid)); showToast('已删除'); loadProfiles(); }
+  catch(e) { showToast('⚠️ 删除失败: ' + e.message); }
+}
+
+async function uploadMore(pid, name) {
+  const input = document.createElement('input');
+  input.type = 'file'; input.accept = 'image/*'; input.multiple = true;
+  input.onchange = async () => {
+    if (!input.files?.length) return;
+    showToast('上传中…');
+    for (const file of input.files) {
+      const fd = new FormData();
+      fd.append('file', file); fd.append('profile_id', pid); fd.append('display_name', name);
+      try { await apiPostForm('/profiles/dossier/upload', fd); }
+      catch(e) { showToast('⚠️ 上传失败: ' + e.message); return; }
+    }
+    showToast('✓ 截图已上传'); setTimeout(loadProfiles, 1500);
+  };
+  input.click();
+}
+
+function showAddProfileModal() {
+  document.getElementById('add-profile-modal').classList.add('visible');
+  document.getElementById('add-profile-name').focus();
+}
+function hideAddProfileModal(e) {
+  if (e && e.target !== document.getElementById('add-profile-modal')) return;
+  document.getElementById('add-profile-modal').classList.remove('visible');
+}
+
+document.getElementById('add-profile-file').addEventListener('change', function() {
+  const lbl = document.getElementById('add-profile-file-label');
+  if (this.files?.length) { lbl.textContent = `已选 ${this.files.length} 张图片`; lbl.style.display = 'block'; }
+});
+
+async function submitAddProfile() {
+  const name = document.getElementById('add-profile-name').value.trim();
+  if (!name) { showToast('请输入名字'); return; }
+  const text = document.getElementById('add-profile-text').value.trim();
+  const files = document.getElementById('add-profile-file').files;
+  try {
+    if (files?.length) {
+      for (const file of files) {
+        const fd = new FormData();
+        fd.append('file', file); fd.append('profile_id', name); fd.append('display_name', name);
+        await apiPostForm('/profiles/dossier/upload', fd);
+      }
+    }
+    if (text) await apiPost('/profiles/dossier/text', { profile_id: name, display_name: name, source_text: text });
+    document.getElementById('add-profile-modal').classList.remove('visible');
+    document.getElementById('add-profile-name').value = '';
+    document.getElementById('add-profile-text').value = '';
+    document.getElementById('add-profile-file').value = '';
+    document.getElementById('add-profile-file-label').style.display = 'none';
+    showToast('✓ 档案已创建'); loadProfiles();
+  } catch(e) { showToast('⚠️ 保存失败: ' + e.message); }
+}
+
+/* ─── Settings ───────────────────────────────────────────── */
+async function loadSettings() {
+  try {
+    const s = await apiGet('/settings');
+    state.settings = s;
+    state.currentMode = s.approval_mode || 'mode_b';
+    const isA = state.currentMode === 'mode_a';
+    document.getElementById('mode-a-btn').classList.toggle('active', isA);
+    document.getElementById('mode-b-btn').classList.toggle('active', !isA);
+    document.getElementById('mode-desc').innerHTML = isA
+      ? '<strong style="color:var(--text-2);">模式A</strong>：检测到新消息后自动生成AI回复并填入输入框，你直接点发送即可。'
+      : '<strong style="color:var(--text-2);">模式B</strong>：AI生成建议后等待你审阅，确认后再填入并发送，全程你把控节奏。';
+    const vm = document.getElementById('vision-model-display');
+    if (vm) vm.textContent = (s.vision_model || 'GLM-4.6V') + ' · ' + (s.vision_provider || 'Z.AI');
+    const pi = document.getElementById('poll-interval-display');
+    if (pi) pi.textContent = (s.poll_interval_seconds || 20) + ' 秒';
+    updatePollUI();
+  } catch(e) { showToast('⚠️ 加载设置失败'); }
+}
+
+function editServerUrl() {
+  const cur = localStorage.getItem('server_url') || 'http://127.0.0.1:8080';
+  const next = prompt('服务器地址', cur);
+  if (next && next.trim() && next.trim() !== cur) {
+    localStorage.setItem('server_url', next.trim());
+    document.getElementById('server-url-display').textContent = next.trim();
+    showToast('已保存，刷新页面生效');
+  }
+}
+
+/* ─── Type-out animation ─────────────────────────────────── */
+function typeOut(el, text, onDone) {
+  let i = 0;
+  el.innerHTML = '<span class="cursor"></span>';
+  const iv = setInterval(() => {
+    if (i >= text.length) {
+      clearInterval(iv);
+      el.querySelector('.cursor')?.remove();
+      onDone?.();
+      return;
+    }
+    const cur = el.querySelector('.cursor');
+    el.insertBefore(document.createTextNode(text[i++]), cur);
+  }, 28);
+}
+
+/* ─── Toast ──────────────────────────────────────────────── */
+let toastTimer = null;
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg; t.classList.add('visible');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove('visible'), 2200);
+}
+
+/* ─── Ripple ─────────────────────────────────────────────── */
+document.addEventListener('click', e => {
+  const el = e.target.closest('.btn-generate, .btn-sm.primary, .conv-item');
+  if (!el) return;
+  const rect = el.getBoundingClientRect();
+  const size = Math.max(rect.width, rect.height);
+  const ripple = document.createElement('div');
+  ripple.className = 'ripple-effect';
+  ripple.style.cssText = `width:${size}px;height:${size}px;left:${e.clientX-rect.left-size/2}px;top:${e.clientY-rect.top-size/2}px;`;
+  el.style.position = 'relative'; el.style.overflow = 'hidden';
+  el.appendChild(ripple); setTimeout(() => ripple.remove(), 600);
+}, { passive: true });
+
+/* ─── Swipe to go back ───────────────────────────────────── */
+let touchStartX = 0;
+document.addEventListener('touchstart', e => { touchStartX = e.touches[0].clientX; }, { passive: true });
+document.addEventListener('touchend', e => {
+  if (e.changedTouches[0].clientX - touchStartX > 60 && touchStartX < 30 && state.chatOpen) goHome();
+}, { passive: true });
+
+/* ─── Boot ───────────────────────────────────────────────── */
+init();
+</script>
+</body>
+</html>

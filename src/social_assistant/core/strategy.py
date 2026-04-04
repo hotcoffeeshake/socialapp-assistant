@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 import json
+import os
 from pathlib import Path
 from typing import Callable
 
@@ -128,7 +129,8 @@ class StrategyEngine:
         )
 
         # ── RAG 知识检索 ──────────────────────────────────────────────────────
-        rag_context = self._retrieve_rag_context(state, profile_key)
+        rag_result = self._retrieve_rag_context(state, profile_key)
+        rag_context = str(rag_result.get("context") or "").strip() or None
 
         llm_candidate, llm_error = self._try_generate_with_llm(
             strategy_name=strategy_name,
@@ -142,15 +144,25 @@ class StrategyEngine:
             conv_state=conv_state,
         )
         if llm_candidate is not None:
+            llm_candidate.rag_used = bool(rag_result.get("hit_count", 0))
+            llm_candidate.rag_hit_count = int(rag_result.get("hit_count", 0))
+            llm_candidate.rag_top_score = float(rag_result.get("top_score", 0.0))
+            llm_candidate.rag_sources = list(rag_result.get("sources") or [])
             return llm_candidate
         if not state.visible_messages:
+            text = "嗨，刚看到你，今天过得怎么样？"
             return ReplyCandidate(
-                text="嗨，刚看到你，今天过得怎么样？",
+                text=text,
                 strategy_tag="warm_open",
                 rationale="No visible context, use neutral opener.",
+                suggestion_items=self._rule_suggestion_items(text=text, strategy_name="warm_open"),
                 generation_source="rule",
                 llm_fallback_used=llm_error is not None,
                 llm_error=llm_error,
+                rag_used=bool(rag_result.get("hit_count", 0)),
+                rag_hit_count=int(rag_result.get("hit_count", 0)),
+                rag_top_score=float(rag_result.get("top_score", 0.0)),
+                rag_sources=list(rag_result.get("sources") or []),
             )
 
         last_line = (state.latest_message or "").strip()
@@ -158,39 +170,59 @@ class StrategyEngine:
             last_line = state.visible_messages[-1]
         clipped = last_line[:24]
         if strategy_name == "concise_direct":
+            text = f'看到你说“{clipped}”，你更倾向怎么安排？'
             return ReplyCandidate(
-                text=f'看到你说“{clipped}”，你更倾向怎么安排？',
+                text=text,
                 strategy_tag="concise_direct",
                 rationale="Short and direct follow-up for fast progression.",
+                suggestion_items=self._rule_suggestion_items(text=text, strategy_name="concise_direct"),
                 generation_source="rule",
                 llm_fallback_used=llm_error is not None,
                 llm_error=llm_error,
+                rag_used=bool(rag_result.get("hit_count", 0)),
+                rag_hit_count=int(rag_result.get("hit_count", 0)),
+                rag_top_score=float(rag_result.get("top_score", 0.0)),
+                rag_sources=list(rag_result.get("sources") or []),
             )
         if strategy_name == "playful_light":
+            text = f'你这句“{clipped}”有点意思，我给你三秒解释下细节？'
             return ReplyCandidate(
-                text=f'你这句“{clipped}”有点意思，我给你三秒解释下细节？',
+                text=text,
                 strategy_tag="playful_light",
                 rationale="Light playful tone to keep chat momentum.",
+                suggestion_items=self._rule_suggestion_items(text=text, strategy_name="playful_light"),
                 generation_source="rule",
                 llm_fallback_used=llm_error is not None,
                 llm_error=llm_error,
+                rag_used=bool(rag_result.get("hit_count", 0)),
+                rag_hit_count=int(rag_result.get("hit_count", 0)),
+                rag_top_score=float(rag_result.get("top_score", 0.0)),
+                rag_sources=list(rag_result.get("sources") or []),
             )
         if strategy_name == "gentle_supportive":
+            text = f'你提到“{clipped}”，听起来挺真实的，你现在最在意哪一点？'
             return ReplyCandidate(
-                text=f'你提到“{clipped}”，听起来挺真实的，你现在最在意哪一点？',
+                text=text,
                 strategy_tag="gentle_supportive",
                 rationale="Empathetic style for emotionally sensitive exchanges.",
+                suggestion_items=self._rule_suggestion_items(text=text, strategy_name="gentle_supportive"),
                 generation_source="rule",
                 llm_fallback_used=llm_error is not None,
                 llm_error=llm_error,
             )
+        text = f"你刚刚提到'{clipped}'，我挺好奇你怎么看？"
         return ReplyCandidate(
-            text=f"你刚刚提到'{clipped}'，我挺好奇你怎么看？",
+            text=text,
             strategy_tag="reflective_probe",
             rationale="Mirror last user message and ask open question.",
+            suggestion_items=self._rule_suggestion_items(text=text, strategy_name="reflective_probe"),
             generation_source="rule",
             llm_fallback_used=llm_error is not None,
             llm_error=llm_error,
+            rag_used=bool(rag_result.get("hit_count", 0)),
+            rag_hit_count=int(rag_result.get("hit_count", 0)),
+            rag_top_score=float(rag_result.get("top_score", 0.0)),
+            rag_sources=list(rag_result.get("sources") or []),
         )
 
     def _gather_routing_signals(
@@ -240,28 +272,22 @@ class StrategyEngine:
 
         return conv_state, approval_rate, consecutive_rejects, suggested_strategy
 
-    def _retrieve_rag_context(self, state: UIState, profile_key: str) -> str | None:
+    def _retrieve_rag_context(self, state: UIState, profile_key: str) -> dict[str, object]:
         """从 RAG 知识库检索与当前对话相关的书籍片段"""
+        _ = profile_key
         try:
             from social_assistant.rag.retriever import RAGRetriever
             db_path = Path("data/rag.db")
             if not db_path.exists():
-                return None
+                return {"context": "", "hit_count": 0, "top_score": 0.0, "sources": []}
             # 优先使用传入的 rag_api_key，否则尝试从运行时配置读取
-            api_key = self.rag_api_key
+            api_key = self._resolve_rag_api_key()
             if not api_key:
-                try:
-                    from social_assistant.api.server import _load_runtime_llm_config  # type: ignore
-                    cfg = _load_runtime_llm_config()
-                    api_key = str(cfg.get("llm_api_key") or "").strip() or None
-                except Exception:
-                    pass
-            if not api_key:
-                return None
+                return {"context": "", "hit_count": 0, "top_score": 0.0, "sources": []}
             retriever = RAGRetriever.build(
                 db_path=db_path,
                 api_key=api_key,
-                base_url=self.rag_base_url,
+                base_url=self._resolve_rag_base_url(),
                 top_k=4,
                 max_chars=2000,
             )
@@ -269,10 +295,56 @@ class StrategyEngine:
             if not query and state.visible_messages:
                 query = " ".join(state.visible_messages[-3:])
             if not query:
-                return None
-            return retriever.retrieve(query) or None
+                return {"context": "", "hit_count": 0, "top_score": 0.0, "sources": []}
+            return retriever.retrieve_with_meta(query)
         except Exception:
-            return None
+            return {"context": "", "hit_count": 0, "top_score": 0.0, "sources": []}
+
+    def _resolve_rag_api_key(self) -> str | None:
+        # 1) 显式注入
+        value = (self.rag_api_key or "").strip()
+        if value:
+            return value
+        # 2) 运行时配置 + provider secret 兜底
+        try:
+            from social_assistant.api.server import _load_runtime_llm_config, _load_provider_secret  # type: ignore
+
+            cfg = _load_runtime_llm_config()
+            direct = str(cfg.get("llm_api_key") or "").strip()
+            if direct:
+                return direct
+            provider = str(cfg.get("llm_provider") or "").strip().lower()
+            if provider:
+                secret = _load_provider_secret(provider)
+                key = str(secret.get("api_key") or "").strip()
+                if key:
+                    return key
+        except Exception:
+            pass
+        # 3) 环境变量
+        env_key = (os.getenv("LLM_API_KEY") or "").strip()
+        return env_key or None
+
+    def _resolve_rag_base_url(self) -> str | None:
+        value = (self.rag_base_url or "").strip()
+        if value:
+            return value
+        try:
+            from social_assistant.api.server import _load_runtime_llm_config, _load_provider_secret  # type: ignore
+
+            cfg = _load_runtime_llm_config()
+            direct = str(cfg.get("llm_base_url") or "").strip()
+            if direct:
+                return direct
+            provider = str(cfg.get("llm_provider") or "").strip().lower()
+            if provider:
+                secret = _load_provider_secret(provider)
+                base = str(secret.get("base_url") or "").strip()
+                if base:
+                    return base
+        except Exception:
+            pass
+        return (os.getenv("LLM_BASE_URL") or "").strip() or None
 
     def _pick_strategy(
         self,
@@ -309,7 +381,7 @@ class StrategyEngine:
         if self.llm_client is None or not self.llm_client.is_ready():
             return None, None
         try:
-            text = self.llm_client.generate_reply(
+            items = self.llm_client.generate_reply_suggestions(
                 strategy_name=strategy_name,
                 profile_id=profile_id,
                 visible_messages=visible_messages,
@@ -320,6 +392,11 @@ class StrategyEngine:
                 rag_context=rag_context,
                 conv_state=conv_state,
             )
+            if not items:
+                return None, "llm returned empty suggestion_items"
+            text = str(items[0].get("reply") or "").strip()
+            if not text:
+                return None, "llm first suggestion reply is empty"
         except Exception as exc:
             return None, str(exc)[:240]
         return (
@@ -327,6 +404,7 @@ class StrategyEngine:
                 text=text,
                 strategy_tag=f"{strategy_name}_llm",
                 rationale="Generated by LLM with profile-routed style constraints.",
+                suggestion_items=items,
                 generation_source="llm",
                 llm_fallback_used=False,
                 llm_error=None,
@@ -349,3 +427,31 @@ class StrategyEngine:
             return self.context_lookup(profile_id)
         except Exception:
             return None
+
+    @staticmethod
+    def _rule_suggestion_items(*, text: str, strategy_name: str) -> list[dict[str, str]]:
+        base = (text or "").strip()
+        if not base:
+            return []
+        reason_map = {
+            "concise_direct": "直接推进，减少来回试探。",
+            "playful_light": "轻松调侃，提升互动感。",
+            "gentle_supportive": "先共情再追问，更稳。",
+            "reflective_probe": "反射式提问，利于展开细节。",
+            "warm_open": "破冰友好，降低陌生感。",
+        }
+        base_reason = reason_map.get(strategy_name, "贴合当前对话节奏。")
+        variants = [
+            (base, base_reason),
+            (f"{base} 你呢？", "补一层追问，鼓励对方继续表达。"),
+            (f"哈哈 {base}", "语气更松弛，适合陌生人场景。"),
+        ]
+        out: list[dict[str, str]] = []
+        for reply, reason in variants:
+            r = reply.strip()
+            if not r or any(x.get("reply") == r for x in out):
+                continue
+            out.append({"reply": r, "reason": reason})
+            if len(out) >= 3:
+                break
+        return out

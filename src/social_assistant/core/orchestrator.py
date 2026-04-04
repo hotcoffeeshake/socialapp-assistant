@@ -42,6 +42,7 @@ class ReplyOrchestrator:
                 incoming_text=(state.raw_text or "").strip()
                 or (state.visible_messages[-1] if state.visible_messages else ""),
                 suggested_reply=candidate.text,
+                suggestion_items=list(candidate.suggestion_items or []),
                 strategy_tag=candidate.strategy_tag,
                 generation_source=candidate.generation_source,
                 llm_fallback_used=candidate.llm_fallback_used,
@@ -49,16 +50,27 @@ class ReplyOrchestrator:
                 approved=approved,
                 sent=should_send,
                 timestamp=datetime.now(UTC),
+                rag_used=bool(candidate.rag_used),
+                rag_hit_count=int(candidate.rag_hit_count),
+                rag_top_score=float(candidate.rag_top_score),
+                rag_sources=list(candidate.rag_sources or []),
             )
         )
 
+        suggestion_items = list(candidate.suggestion_items or [])
         return {
             "platform": state.platform,
             "contact": contact_key,
             "reply": candidate.text,
+            "suggestion_items": suggestion_items,
+            "drafts": [str(x.get("reply") or "").strip() for x in suggestion_items if str(x.get("reply") or "").strip()],
             "approved": approved,
             "sent": should_send,
             "strategy": candidate.strategy_tag,
             "generation_source": candidate.generation_source,
             "llm_fallback_used": candidate.llm_fallback_used,
+            "rag_used": bool(candidate.rag_used),
+            "rag_hit_count": int(candidate.rag_hit_count),
+            "rag_top_score": float(candidate.rag_top_score),
+            "rag_sources": list(candidate.rag_sources or []),
         }

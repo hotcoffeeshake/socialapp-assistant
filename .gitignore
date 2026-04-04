@@ -35,3 +35,20 @@ node_modules/
 output/
 *.mp4
 *.zip
+
+# ---- Flutter / Android build artifacts ----
+**/build/
+**/.dart_tool/
+**/.idea/
+**/.gradle/
+**/android/local.properties
+**/.flutter-plugins
+**/.flutter-plugins-dependencies
+**/*.iml
+
+# ---- Distribution runtime data (do not push) ----
+distributions/**/data/*.duckdb
+distributions/**/data/*.db
+distributions/**/data/*.sqlite
+distributions/**/src/social_assistant.egg-info/
+distributions/**/__pycache__/

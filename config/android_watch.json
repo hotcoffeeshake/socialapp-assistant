@@ -1,0 +1,13 @@
+{
+  "watch_packages": [
+    "cn.soulapp.android"
+  ],
+  "approval_mode": "B",
+  "mode_b_auto_send_enabled": false,
+  "poll_interval_seconds": 15,
+  "auto_fill_on_trigger": true,
+  "dry_run": false,
+  "use_adb_keyboard": true,
+  "adb_path": "/opt/homebrew/bin/adb",
+  "adbk_ime_id": "com.android.adbkeyboard/.AdbIME"
+}

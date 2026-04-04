@@ -1,0 +1,15 @@
+{
+  "watch_packages": [
+    "com.tinder",
+    "com.bumble.app",
+    "com.soul.android",
+    "io.tandem.app"
+  ],
+  "approval_mode": "A",
+  "poll_interval_seconds": 10,
+  "auto_fill_on_trigger": true,
+  "dry_run": false,
+  "use_adb_keyboard": true,
+  "adb_path": "adb",
+  "adbk_ime_id": "com.android.adbkeyboard/.AdbIME"
+}

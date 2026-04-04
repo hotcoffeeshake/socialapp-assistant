@@ -62,6 +62,44 @@ def _cosine_similarity(a: list[float], b: list[float]) -> float:
     return dot / (na * nb)
 
 
+def _tokenize_for_lexical(text: str) -> set[str]:
+    s = (text or "").strip().lower()
+    if not s:
+        return set()
+    tokens: set[str] = set()
+    for word in re.findall(r"[a-z0-9_]+", s):
+        if len(word) >= 2:
+            tokens.add(word)
+    for seg in re.findall(r"[\u4e00-\u9fff]+", s):
+        n = len(seg)
+        if n == 1:
+            tokens.add(seg)
+            continue
+        if n <= 6:
+            tokens.add(seg)
+        for i in range(n - 1):
+            tokens.add(seg[i : i + 2])
+    return tokens
+
+
+def _lexical_similarity(query: str, doc: str) -> float:
+    q = (query or "").strip().lower()
+    d = (doc or "").strip().lower()
+    if not q or not d:
+        return 0.0
+    q_tokens = _tokenize_for_lexical(q)
+    d_tokens = _tokenize_for_lexical(d)
+    if not q_tokens or not d_tokens:
+        return 1.0 if q in d else 0.0
+    overlap = len(q_tokens & d_tokens)
+    if overlap <= 0 and q not in d:
+        return 0.0
+    coverage = overlap / max(1, len(q_tokens))
+    phrase_bonus = 0.15 if q in d else 0.0
+    score = min(1.0, (coverage * 0.85) + phrase_bonus)
+    return score
+
+
 # ---------------------------------------------------------------------------
 # SQLite 向量库
 # ---------------------------------------------------------------------------
@@ -188,6 +226,48 @@ class KnowledgeIndex:
             score = _cosine_similarity(query_vec, vec)
             scored.append((score, {"source": row["source"], "text": row["text"], "score": round(score, 4)}))
 
+        scored.sort(key=lambda x: x[0], reverse=True)
+        return [item for _, item in scored[:top_k]]
+
+    def search_by_text(
+        self,
+        query_text: str,
+        *,
+        top_k: int = 5,
+        sources: list[str] | None = None,
+    ) -> list[dict[str, object]]:
+        """词法检索兜底：无需 embedding，适用于向量服务不可用场景。"""
+        text = (query_text or "").strip()
+        if not text:
+            return []
+        with self._conn() as conn:
+            if sources:
+                placeholders = ",".join("?" * len(sources))
+                rows = conn.execute(
+                    f"SELECT source, chunk_id, text FROM rag_chunks WHERE source IN ({placeholders})",
+                    sources,
+                ).fetchall()
+            else:
+                rows = conn.execute(
+                    "SELECT source, chunk_id, text FROM rag_chunks"
+                ).fetchall()
+        scored: list[tuple[float, dict[str, object]]] = []
+        for row in rows:
+            doc = str(row["text"] or "")
+            score = _lexical_similarity(text, doc)
+            if score <= 0:
+                continue
+            scored.append(
+                (
+                    score,
+                    {
+                        "source": row["source"],
+                        "text": doc,
+                        "score": round(score, 4),
+                        "mode": "lexical",
+                    },
+                )
+            )
         scored.sort(key=lambda x: x[0], reverse=True)
         return [item for _, item in scored[:top_k]]
 

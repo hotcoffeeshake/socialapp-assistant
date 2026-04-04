@@ -91,10 +91,15 @@ class DuckDBSessionStore(SQLiteSessionStore):
                     contact_key TEXT NOT NULL,
                     incoming_text TEXT NOT NULL,
                     suggested_reply TEXT NOT NULL,
+                    suggestion_items_json TEXT,
                     strategy_tag TEXT NOT NULL DEFAULT '',
                     generation_source TEXT NOT NULL DEFAULT 'rule',
                     llm_fallback_used INTEGER NOT NULL DEFAULT 0,
                     llm_error TEXT,
+                    rag_used INTEGER NOT NULL DEFAULT 0,
+                    rag_hit_count INTEGER NOT NULL DEFAULT 0,
+                    rag_top_score DOUBLE NOT NULL DEFAULT 0,
+                    rag_sources TEXT,
                     approval_status TEXT NOT NULL DEFAULT 'pending',
                     approved_reply TEXT,
                     approved_at TEXT,
@@ -110,7 +115,13 @@ class DuckDBSessionStore(SQLiteSessionStore):
                     id BIGINT PRIMARY KEY DEFAULT nextval('feedback_events_id_seq'),
                     contact_key TEXT NOT NULL,
                     feedback TEXT NOT NULL,
-                    timestamp TEXT NOT NULL
+                    timestamp TEXT NOT NULL,
+                    turn_id BIGINT,
+                    rating INTEGER,
+                    user_score INTEGER,
+                    auto_score INTEGER,
+                    effect_score DOUBLE,
+                    note TEXT
                 )
                 """
             )
@@ -137,6 +148,25 @@ class DuckDBSessionStore(SQLiteSessionStore):
                     opener_text TEXT,
                     opener_reason TEXT,
                     status TEXT NOT NULL DEFAULT 'building',
+                    personality_tags TEXT,
+                    interest_tags TEXT,
+                    comm_style TEXT,
+                    risk_notes TEXT,
+                    suggested_strategy TEXT,
+                    analysis_generation_source TEXT,
+                    analysis_llm_used INTEGER NOT NULL DEFAULT 0,
+                    analysis_thinking_used INTEGER NOT NULL DEFAULT 0,
+                    analysis_rag_used INTEGER NOT NULL DEFAULT 0,
+                    analysis_rag_hit_count INTEGER NOT NULL DEFAULT 0,
+                    analysis_rag_top_score DOUBLE NOT NULL DEFAULT 0,
+                    analysis_rag_sources TEXT,
+                    icebreaker_generation_source TEXT,
+                    icebreaker_llm_used INTEGER NOT NULL DEFAULT 0,
+                    icebreaker_thinking_used INTEGER NOT NULL DEFAULT 0,
+                    icebreaker_rag_used INTEGER NOT NULL DEFAULT 0,
+                    icebreaker_rag_hit_count INTEGER NOT NULL DEFAULT 0,
+                    icebreaker_rag_top_score DOUBLE NOT NULL DEFAULT 0,
+                    icebreaker_rag_sources TEXT,
                     updated_at TEXT NOT NULL
                 )
                 """
@@ -155,6 +185,7 @@ class DuckDBSessionStore(SQLiteSessionStore):
             )
             self._ensure_turn_columns(conn)
             self._ensure_profile_dossier_columns(conn)
+            self._ensure_feedback_columns(conn)
             conn.commit()
 
     def _ensure_turn_columns(self, conn: _DuckConnAdapter) -> None:  # type: ignore[override]
@@ -163,6 +194,10 @@ class DuckDBSessionStore(SQLiteSessionStore):
             for row in conn.execute("PRAGMA table_info(conversation_turns)").fetchall()
         }
         migrations = [
+            (
+                "suggestion_items_json",
+                "ALTER TABLE conversation_turns ADD COLUMN suggestion_items_json TEXT",
+            ),
             (
                 "strategy_tag",
                 "ALTER TABLE conversation_turns ADD COLUMN strategy_tag TEXT NOT NULL DEFAULT ''",
@@ -178,6 +213,22 @@ class DuckDBSessionStore(SQLiteSessionStore):
             (
                 "llm_error",
                 "ALTER TABLE conversation_turns ADD COLUMN llm_error TEXT",
+            ),
+            (
+                "rag_used",
+                "ALTER TABLE conversation_turns ADD COLUMN rag_used INTEGER",
+            ),
+            (
+                "rag_hit_count",
+                "ALTER TABLE conversation_turns ADD COLUMN rag_hit_count INTEGER",
+            ),
+            (
+                "rag_top_score",
+                "ALTER TABLE conversation_turns ADD COLUMN rag_top_score DOUBLE",
+            ),
+            (
+                "rag_sources",
+                "ALTER TABLE conversation_turns ADD COLUMN rag_sources TEXT",
             ),
             (
                 "approval_status",
@@ -217,6 +268,42 @@ class DuckDBSessionStore(SQLiteSessionStore):
             ("comm_style",       "ALTER TABLE profile_dossiers ADD COLUMN comm_style TEXT"),
             ("risk_notes",       "ALTER TABLE profile_dossiers ADD COLUMN risk_notes TEXT"),
             ("suggested_strategy", "ALTER TABLE profile_dossiers ADD COLUMN suggested_strategy TEXT"),
+            ("analysis_generation_source", "ALTER TABLE profile_dossiers ADD COLUMN analysis_generation_source TEXT"),
+            ("analysis_llm_used", "ALTER TABLE profile_dossiers ADD COLUMN analysis_llm_used INTEGER"),
+            ("analysis_thinking_used", "ALTER TABLE profile_dossiers ADD COLUMN analysis_thinking_used INTEGER"),
+            ("analysis_rag_used", "ALTER TABLE profile_dossiers ADD COLUMN analysis_rag_used INTEGER"),
+            ("analysis_rag_hit_count", "ALTER TABLE profile_dossiers ADD COLUMN analysis_rag_hit_count INTEGER"),
+            ("analysis_rag_top_score", "ALTER TABLE profile_dossiers ADD COLUMN analysis_rag_top_score DOUBLE"),
+            ("analysis_rag_sources", "ALTER TABLE profile_dossiers ADD COLUMN analysis_rag_sources TEXT"),
+            ("icebreaker_generation_source", "ALTER TABLE profile_dossiers ADD COLUMN icebreaker_generation_source TEXT"),
+            ("icebreaker_llm_used", "ALTER TABLE profile_dossiers ADD COLUMN icebreaker_llm_used INTEGER"),
+            ("icebreaker_thinking_used", "ALTER TABLE profile_dossiers ADD COLUMN icebreaker_thinking_used INTEGER"),
+            ("icebreaker_rag_used", "ALTER TABLE profile_dossiers ADD COLUMN icebreaker_rag_used INTEGER"),
+            ("icebreaker_rag_hit_count", "ALTER TABLE profile_dossiers ADD COLUMN icebreaker_rag_hit_count INTEGER"),
+            ("icebreaker_rag_top_score", "ALTER TABLE profile_dossiers ADD COLUMN icebreaker_rag_top_score DOUBLE"),
+            ("icebreaker_rag_sources", "ALTER TABLE profile_dossiers ADD COLUMN icebreaker_rag_sources TEXT"),
+        ]
+        for col_name, sql in migrations:
+            if col_name in existing_cols:
+                continue
+            try:
+                conn.execute(sql)
+            except Exception as exc:
+                if "duplicate column name" not in str(exc).lower():
+                    raise
+
+    def _ensure_feedback_columns(self, conn: _DuckConnAdapter) -> None:
+        existing_cols = {
+            str(row["name"])
+            for row in conn.execute("PRAGMA table_info(feedback_events)").fetchall()
+        }
+        migrations = [
+            ("turn_id", "ALTER TABLE feedback_events ADD COLUMN turn_id BIGINT"),
+            ("rating", "ALTER TABLE feedback_events ADD COLUMN rating INTEGER"),
+            ("user_score", "ALTER TABLE feedback_events ADD COLUMN user_score INTEGER"),
+            ("auto_score", "ALTER TABLE feedback_events ADD COLUMN auto_score INTEGER"),
+            ("effect_score", "ALTER TABLE feedback_events ADD COLUMN effect_score DOUBLE"),
+            ("note", "ALTER TABLE feedback_events ADD COLUMN note TEXT"),
         ]
         for col_name, sql in migrations:
             if col_name in existing_cols:
@@ -233,6 +320,9 @@ class DuckDBSessionStore(SQLiteSessionStore):
         turn_id: int | None = None,
         contact_key: str,
         rating: int | None = None,
+        user_score: int | None = None,
+        auto_score: int | None = None,
+        effect_score: float | None = None,
         note: str | None = None,
         feedback: str | None = None,
         timestamp: Any = None,
@@ -242,30 +332,49 @@ class DuckDBSessionStore(SQLiteSessionStore):
         ts = (timestamp or _dt.now(UTC)).isoformat()
         feedback_text = feedback or (f"rating:{rating}" + (f" note:{note}" if note else ""))
         self.upsert_contact(contact_key, None)
-        # 确保 turn_id / rating 列存在（懒迁移）
+        # 确保 feedback 扩展列存在（懒迁移）
         with self._connect() as conn:
-            existing = {str(row["name"]) for row in conn.execute("PRAGMA table_info(feedback_events)").fetchall()}
-            if "turn_id" not in existing:
-                conn.execute("ALTER TABLE feedback_events ADD COLUMN turn_id BIGINT")
-            if "rating" not in existing:
-                conn.execute("ALTER TABLE feedback_events ADD COLUMN rating INTEGER")
+            self._ensure_feedback_columns(conn)
             conn.execute(
                 """
-                INSERT INTO feedback_events(contact_key, feedback, timestamp, turn_id, rating)
-                VALUES (?, ?, ?, ?, ?)
+                INSERT INTO feedback_events(
+                    contact_key, feedback, timestamp, turn_id, rating,
+                    user_score, auto_score, effect_score, note
+                )
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
-                (contact_key, feedback_text, ts, turn_id, rating),
+                (
+                    contact_key,
+                    feedback_text,
+                    ts,
+                    turn_id,
+                    rating,
+                    user_score,
+                    auto_score,
+                    effect_score,
+                    note,
+                ),
             )
             conn.commit()
 
     # ── Profile Dossier 方法（DuckDB 覆盖，使用 DuckDB 连接适配器）──────────────────
 
     @staticmethod
-    def _effective_dossier_status(*, status: str | None, opener_text: str | None) -> str:
+    def _effective_dossier_status(
+        *,
+        status: str | None,
+        opener_text: str | None,
+        analysis_text: str | None = None,
+        icebreaker_json: str | None = None,
+    ) -> str:
         raw = str(status or "").strip().lower()
         if raw == "ready":
             return "ready"
         if str(opener_text or "").strip():
+            return "ready"
+        if str(analysis_text or "").strip():
+            return "ready"
+        if str(icebreaker_json or "").strip():
             return "ready"
         return "building"
 
@@ -285,14 +394,50 @@ class DuckDBSessionStore(SQLiteSessionStore):
         comm_style: str | None = None,
         risk_notes: str | None = None,
         suggested_strategy: str | None = None,
+        analysis_meta: dict[str, Any] | None = None,
+        icebreaker_meta: dict[str, Any] | None = None,
     ) -> None:
         import json as _json
         from datetime import UTC, datetime as _dt
+
+        def _meta_values(meta: dict[str, Any] | None) -> tuple[str | None, int | None, int | None, int | None, int | None, float | None, str | None]:
+            if meta is None:
+                return (None, None, None, None, None, None, None)
+            raw_sources = meta.get("rag_sources") if isinstance(meta, dict) else None
+            sources = raw_sources if isinstance(raw_sources, list) else []
+            return (
+                str(meta.get("generation_source") or "").strip() or None,
+                1 if bool(meta.get("llm_used")) else 0,
+                1 if bool(meta.get("thinking_used")) else 0,
+                1 if bool(meta.get("rag_used")) else 0,
+                int(meta.get("rag_hit_count") or 0),
+                float(meta.get("rag_top_score") or 0.0),
+                _json.dumps([str(x) for x in sources if str(x).strip()], ensure_ascii=False),
+            )
+
         now = _dt.now(UTC).isoformat()
         status_value = (status or "").strip() or None
         icebreaker_json = _json.dumps(icebreaker_items, ensure_ascii=False) if icebreaker_items is not None else None
         personality_json = _json.dumps(personality_tags, ensure_ascii=False) if personality_tags is not None else None
         interest_json = _json.dumps(interest_tags, ensure_ascii=False) if interest_tags is not None else None
+        (
+            analysis_generation_source,
+            analysis_llm_used,
+            analysis_thinking_used,
+            analysis_rag_used,
+            analysis_rag_hit_count,
+            analysis_rag_top_score,
+            analysis_rag_sources,
+        ) = _meta_values(analysis_meta)
+        (
+            icebreaker_generation_source,
+            icebreaker_llm_used,
+            icebreaker_thinking_used,
+            icebreaker_rag_used,
+            icebreaker_rag_hit_count,
+            icebreaker_rag_top_score,
+            icebreaker_rag_sources,
+        ) = _meta_values(icebreaker_meta)
         self.upsert_contact(contact_key=contact_key, contact_name=display_name or contact_key)
         with self._connect() as conn:
             # 确保结构化字段列存在
@@ -303,6 +448,20 @@ class DuckDBSessionStore(SQLiteSessionStore):
                 ("comm_style",       "ALTER TABLE profile_dossiers ADD COLUMN comm_style TEXT"),
                 ("risk_notes",       "ALTER TABLE profile_dossiers ADD COLUMN risk_notes TEXT"),
                 ("suggested_strategy","ALTER TABLE profile_dossiers ADD COLUMN suggested_strategy TEXT"),
+                ("analysis_generation_source", "ALTER TABLE profile_dossiers ADD COLUMN analysis_generation_source TEXT"),
+                ("analysis_llm_used", "ALTER TABLE profile_dossiers ADD COLUMN analysis_llm_used INTEGER"),
+                ("analysis_thinking_used", "ALTER TABLE profile_dossiers ADD COLUMN analysis_thinking_used INTEGER"),
+                ("analysis_rag_used", "ALTER TABLE profile_dossiers ADD COLUMN analysis_rag_used INTEGER"),
+                ("analysis_rag_hit_count", "ALTER TABLE profile_dossiers ADD COLUMN analysis_rag_hit_count INTEGER"),
+                ("analysis_rag_top_score", "ALTER TABLE profile_dossiers ADD COLUMN analysis_rag_top_score DOUBLE"),
+                ("analysis_rag_sources", "ALTER TABLE profile_dossiers ADD COLUMN analysis_rag_sources TEXT"),
+                ("icebreaker_generation_source", "ALTER TABLE profile_dossiers ADD COLUMN icebreaker_generation_source TEXT"),
+                ("icebreaker_llm_used", "ALTER TABLE profile_dossiers ADD COLUMN icebreaker_llm_used INTEGER"),
+                ("icebreaker_thinking_used", "ALTER TABLE profile_dossiers ADD COLUMN icebreaker_thinking_used INTEGER"),
+                ("icebreaker_rag_used", "ALTER TABLE profile_dossiers ADD COLUMN icebreaker_rag_used INTEGER"),
+                ("icebreaker_rag_hit_count", "ALTER TABLE profile_dossiers ADD COLUMN icebreaker_rag_hit_count INTEGER"),
+                ("icebreaker_rag_top_score", "ALTER TABLE profile_dossiers ADD COLUMN icebreaker_rag_top_score DOUBLE"),
+                ("icebreaker_rag_sources", "ALTER TABLE profile_dossiers ADD COLUMN icebreaker_rag_sources TEXT"),
             ]:
                 if col not in existing:
                     try:
@@ -316,9 +475,19 @@ class DuckDBSessionStore(SQLiteSessionStore):
                     contact_key, display_name, source_text, analysis_text,
                     icebreaker_json, opener_text, opener_reason, status,
                     personality_tags, interest_tags, comm_style, risk_notes, suggested_strategy,
+                    analysis_generation_source, analysis_llm_used, analysis_thinking_used,
+                    analysis_rag_used, analysis_rag_hit_count, analysis_rag_top_score, analysis_rag_sources,
+                    icebreaker_generation_source, icebreaker_llm_used, icebreaker_thinking_used,
+                    icebreaker_rag_used, icebreaker_rag_hit_count, icebreaker_rag_top_score, icebreaker_rag_sources,
                     updated_at
                 )
-                VALUES(?, ?, ?, ?, ?, ?, ?, COALESCE(?, 'building'), ?, ?, ?, ?, ?, ?)
+                VALUES(
+                    ?, ?, ?, ?, ?, ?, ?, COALESCE(?, 'building'),
+                    ?, ?, ?, ?, ?,
+                    ?, ?, ?, ?, ?, ?, ?,
+                    ?, ?, ?, ?, ?, ?, ?,
+                    ?
+                )
                 ON CONFLICT(contact_key) DO UPDATE SET
                     display_name=COALESCE(excluded.display_name, profile_dossiers.display_name),
                     source_text=COALESCE(excluded.source_text, profile_dossiers.source_text),
@@ -332,13 +501,42 @@ class DuckDBSessionStore(SQLiteSessionStore):
                     comm_style=COALESCE(excluded.comm_style, profile_dossiers.comm_style),
                     risk_notes=COALESCE(excluded.risk_notes, profile_dossiers.risk_notes),
                     suggested_strategy=COALESCE(excluded.suggested_strategy, profile_dossiers.suggested_strategy),
+                    analysis_generation_source=COALESCE(excluded.analysis_generation_source, profile_dossiers.analysis_generation_source),
+                    analysis_llm_used=COALESCE(excluded.analysis_llm_used, profile_dossiers.analysis_llm_used),
+                    analysis_thinking_used=COALESCE(excluded.analysis_thinking_used, profile_dossiers.analysis_thinking_used),
+                    analysis_rag_used=COALESCE(excluded.analysis_rag_used, profile_dossiers.analysis_rag_used),
+                    analysis_rag_hit_count=COALESCE(excluded.analysis_rag_hit_count, profile_dossiers.analysis_rag_hit_count),
+                    analysis_rag_top_score=COALESCE(excluded.analysis_rag_top_score, profile_dossiers.analysis_rag_top_score),
+                    analysis_rag_sources=COALESCE(excluded.analysis_rag_sources, profile_dossiers.analysis_rag_sources),
+                    icebreaker_generation_source=COALESCE(excluded.icebreaker_generation_source, profile_dossiers.icebreaker_generation_source),
+                    icebreaker_llm_used=COALESCE(excluded.icebreaker_llm_used, profile_dossiers.icebreaker_llm_used),
+                    icebreaker_thinking_used=COALESCE(excluded.icebreaker_thinking_used, profile_dossiers.icebreaker_thinking_used),
+                    icebreaker_rag_used=COALESCE(excluded.icebreaker_rag_used, profile_dossiers.icebreaker_rag_used),
+                    icebreaker_rag_hit_count=COALESCE(excluded.icebreaker_rag_hit_count, profile_dossiers.icebreaker_rag_hit_count),
+                    icebreaker_rag_top_score=COALESCE(excluded.icebreaker_rag_top_score, profile_dossiers.icebreaker_rag_top_score),
+                    icebreaker_rag_sources=COALESCE(excluded.icebreaker_rag_sources, profile_dossiers.icebreaker_rag_sources),
                     updated_at=excluded.updated_at
                 """,
                 (
                     contact_key, display_name, source_text, analysis_text,
                     icebreaker_json, opener_text, opener_reason, status_value,
                     personality_json, interest_json, comm_style, risk_notes,
-                    suggested_strategy, now,
+                    suggested_strategy,
+                    analysis_generation_source,
+                    analysis_llm_used,
+                    analysis_thinking_used,
+                    analysis_rag_used,
+                    analysis_rag_hit_count,
+                    analysis_rag_top_score,
+                    analysis_rag_sources,
+                    icebreaker_generation_source,
+                    icebreaker_llm_used,
+                    icebreaker_thinking_used,
+                    icebreaker_rag_used,
+                    icebreaker_rag_hit_count,
+                    icebreaker_rag_top_score,
+                    icebreaker_rag_sources,
+                    now,
                 ),
             )
             conn.commit()
@@ -350,7 +548,11 @@ class DuckDBSessionStore(SQLiteSessionStore):
                 """
                 SELECT contact_key, display_name, source_text, analysis_text,
                        icebreaker_json, opener_text, opener_reason, status, updated_at,
-                       personality_tags, interest_tags, comm_style, risk_notes, suggested_strategy
+                       personality_tags, interest_tags, comm_style, risk_notes, suggested_strategy,
+                       analysis_generation_source, analysis_llm_used, analysis_thinking_used,
+                       analysis_rag_used, analysis_rag_hit_count, analysis_rag_top_score, analysis_rag_sources,
+                       icebreaker_generation_source, icebreaker_llm_used, icebreaker_thinking_used,
+                       icebreaker_rag_used, icebreaker_rag_hit_count, icebreaker_rag_top_score, icebreaker_rag_sources
                 FROM profile_dossiers
                 WHERE contact_key=?
                 LIMIT 1
@@ -393,6 +595,8 @@ class DuckDBSessionStore(SQLiteSessionStore):
             "status": self._effective_dossier_status(
                 status=str(row["status"] or ""),
                 opener_text=str(row["opener_text"] or ""),
+                analysis_text=str(row["analysis_text"] or ""),
+                icebreaker_json=str(row["icebreaker_json"] or ""),
             ),
             "updated_at": str(row["updated_at"] or ""),
             "personality_tags": _load_json_list(str(row["personality_tags"] or "")),
@@ -400,12 +604,30 @@ class DuckDBSessionStore(SQLiteSessionStore):
             "comm_style": str(row["comm_style"] or ""),
             "risk_notes": str(row["risk_notes"] or ""),
             "suggested_strategy": str(row["suggested_strategy"] or ""),
+            "analysis_audit": {
+                "generation_source": str(row["analysis_generation_source"] or ""),
+                "llm_used": bool(row["analysis_llm_used"]),
+                "thinking_used": bool(row["analysis_thinking_used"]),
+                "rag_used": bool(row["analysis_rag_used"]),
+                "rag_hit_count": int(row["analysis_rag_hit_count"] or 0),
+                "rag_top_score": float(row["analysis_rag_top_score"] or 0.0),
+                "rag_sources": _load_json_list(str(row["analysis_rag_sources"] or "")),
+            },
+            "icebreaker_audit": {
+                "generation_source": str(row["icebreaker_generation_source"] or ""),
+                "llm_used": bool(row["icebreaker_llm_used"]),
+                "thinking_used": bool(row["icebreaker_thinking_used"]),
+                "rag_used": bool(row["icebreaker_rag_used"]),
+                "rag_hit_count": int(row["icebreaker_rag_hit_count"] or 0),
+                "rag_top_score": float(row["icebreaker_rag_top_score"] or 0.0),
+                "rag_sources": _load_json_list(str(row["icebreaker_rag_sources"] or "")),
+            },
         }
 
     def is_profile_ready(self, *, contact_key: str) -> bool:
         with self._connect() as conn:
             row = conn.execute(
-                "SELECT status, opener_text FROM profile_dossiers WHERE contact_key=? LIMIT 1",
+                "SELECT status, opener_text, analysis_text, icebreaker_json FROM profile_dossiers WHERE contact_key=? LIMIT 1",
                 (contact_key,),
             ).fetchone()
         if row is None:
@@ -413,5 +635,7 @@ class DuckDBSessionStore(SQLiteSessionStore):
         status = self._effective_dossier_status(
             status=str(row["status"] or ""),
             opener_text=str(row["opener_text"] or ""),
+            analysis_text=str(row["analysis_text"] or ""),
+            icebreaker_json=str(row["icebreaker_json"] or ""),
         )
         return status == "ready"

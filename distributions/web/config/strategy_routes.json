@@ -1,0 +1,8 @@
+{
+  "default_strategy": "reflective_probe",
+  "strategy_by_profile_id": {
+    "Alice": "playful_light",
+    "Bob": "concise_direct",
+    "Cathy": "gentle_supportive"
+  }
+}

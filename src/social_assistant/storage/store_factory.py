@@ -161,6 +161,7 @@ def _maybe_migrate_sqlite_to_duckdb(*, duckdb_path: Path, sqlite_path: Path) -> 
                     "contact_key",
                     "incoming_text",
                     "suggested_reply",
+                    "suggestion_items_json" if "suggestion_items_json" in cols else "NULL AS suggestion_items_json",
                     "strategy_tag" if "strategy_tag" in cols else "'' AS strategy_tag",
                     "generation_source" if "generation_source" in cols else "'rule' AS generation_source",
                     "llm_fallback_used" if "llm_fallback_used" in cols else "0 AS llm_fallback_used",
@@ -177,15 +178,16 @@ def _maybe_migrate_sqlite_to_duckdb(*, duckdb_path: Path, sqlite_path: Path) -> 
                     dst.execute(
                         """
                         INSERT INTO conversation_turns(
-                            contact_key, incoming_text, suggested_reply, strategy_tag, generation_source,
+                            contact_key, incoming_text, suggested_reply, suggestion_items_json, strategy_tag, generation_source,
                             llm_fallback_used, llm_error, approval_status, approved_reply, approved_at,
                             approved, sent, timestamp
-                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                         """,
                         [
                             str(row["contact_key"] or ""),
                             str(row["incoming_text"] or ""),
                             str(row["suggested_reply"] or ""),
+                            str(row["suggestion_items_json"] or ""),
                             str(row["strategy_tag"] or ""),
                             str(row["generation_source"] or "rule"),
                             int(row["llm_fallback_used"] or 0),

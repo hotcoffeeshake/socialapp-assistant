@@ -74,12 +74,41 @@
           <label><input id="llmInsecure" type="checkbox" /> 跳过SSL校验（仅测试）</label>
         </div>
         <div class="row">
-          <textarea id="llmPrompt" placeholder="系统提示词/skill约束。会与知识库内容共同注入模型上下文。"></textarea>
+          <input id="llmMaxRetries" type="number" min="0" max="6" value="1" placeholder="失败重试次数" />
+          <input id="llmBackoffMs" type="number" min="0" max="10000" value="600" placeholder="重试退避(ms)" />
+          <label><input id="llmFallbackEnabled" type="checkbox" /> 启用主备切换</label>
+        </div>
+        <div class="row">
+          <select id="llmFallbackProvider">
+            <option value="xenodia">Xenodia</option>
+            <option value="openai">OpenAI</option>
+            <option value="zai">Z.AI</option>
+            <option value="custom">Custom</option>
+          </select>
+          <input id="llmFallbackBaseUrl" placeholder="备份 Base URL" />
+          <input id="llmFallbackModel" placeholder="备份模型（如 gpt-5.3）" />
+          <input id="llmFallbackTimeout" type="number" min="1" max="180" value="30" placeholder="备份超时(s)" />
+        </div>
+        <div class="row">
+          <input id="llmFallbackApiKey" type="password" placeholder="备份 API Key（可空=自动读取本地secret）" style="min-width:380px;" />
+        </div>
+        <div class="row">
+          <textarea id="llmGlobalPrompt" placeholder="全局约束（Role + Core Instructions + Humanizer）。会应用到所有模块。"></textarea>
+        </div>
+        <div class="row">
+          <textarea id="llmProfilePrompt" placeholder="模块一：主页侧写与破冰（只在建档分析/破冰时调用）"></textarea>
+        </div>
+        <div class="row">
+          <textarea id="llmReplyPrompt" placeholder="模块二：回复生成（只在聊天回复生成时调用）"></textarea>
+        </div>
+        <div class="row">
+          <textarea id="llmReviewPrompt" placeholder="模块三：深度复盘（只在复盘/导师点评时调用）"></textarea>
         </div>
         <div class="row">
           <button id="saveLlmBtn">保存LLM配置</button>
           <button id="testLlmBtn" class="secondary">测试LLM</button>
         </div>
+        <div class="muted">说明：全局约束始终生效；模块提示词只在对应功能触发时调用。</div>
         <div id="llmStatus" class="muted">LLM配置：未加载</div>
         <div id="llmTest" class="muted">LLM测试：未执行</div>
       </div>
@@ -93,6 +122,9 @@
         </div>
         <div class="muted">建议上传：你的话术原则、个人信息、聊天禁忌、约会偏好、复盘总结。</div>
         <div id="kbList" style="margin-top:8px;"></div>
+        <div class="muted" style="margin-top:14px;"><b>RAG 向量库（自动检索）</b></div>
+        <div id="ragStats" class="muted" style="margin-top:6px;">RAG状态：加载中...</div>
+        <div id="ragSourceList" style="margin-top:6px;"></div>
       </div>
 
       <div class="card">
@@ -128,6 +160,12 @@
         const map = { xenodia:'https://www.xenodia.xyz/v1', openai:'https://api.openai.com/v1', zai:'https://open.bigmodel.cn/api/paas/v4', custom:'' };
         if (!$("llmBaseUrl").value.trim()) $("llmBaseUrl").value = map[p] || '';
         if (!$("llmModel").value.trim() && (p === 'xenodia' || p === 'openai')) $("llmModel").value = 'gpt-5.4';
+      }
+      if (kind === 'llm-fallback') {
+        const p = String($("llmFallbackProvider").value || 'xenodia');
+        const map = { xenodia:'https://www.xenodia.xyz/v1', openai:'https://api.openai.com/v1', zai:'https://open.bigmodel.cn/api/paas/v4', custom:'' };
+        if (!$("llmFallbackBaseUrl").value.trim()) $("llmFallbackBaseUrl").value = map[p] || '';
+        if (!$("llmFallbackModel").value.trim() && (p === 'xenodia' || p === 'openai')) $("llmFallbackModel").value = 'gpt-5.3';
       }
     }
 
@@ -171,8 +209,18 @@
       $("llmModel").value = d.llm_model || '';
       $("llmTimeout").value = String(d.llm_timeout || 30);
       $("llmInsecure").checked = !!d.llm_insecure_skip_verify;
-      $("llmPrompt").value = d.llm_system_prompt || '';
-      $("llmStatus").textContent = `LLM配置：enabled=${d.llm_enabled ? '是':'否'} provider=${d.llm_provider || '(空)'} model=${d.llm_model || '(空)'} key=${d.llm_api_key_present ? '已配置' : '未配置(将尝试本地secret)'}`;
+      $("llmMaxRetries").value = String(d.llm_max_retries ?? 1);
+      $("llmBackoffMs").value = String(d.llm_retry_backoff_ms ?? 600);
+      $("llmFallbackEnabled").checked = !!d.llm_fallback_enabled;
+      $("llmFallbackProvider").value = d.llm_fallback_provider || d.llm_provider || 'xenodia';
+      $("llmFallbackBaseUrl").value = d.llm_fallback_base_url || '';
+      $("llmFallbackModel").value = d.llm_fallback_model || '';
+      $("llmFallbackTimeout").value = String(d.llm_fallback_timeout || d.llm_timeout || 30);
+      $("llmGlobalPrompt").value = d.llm_global_prompt || d.llm_system_prompt || '';
+      $("llmProfilePrompt").value = d.llm_module_profile_prompt || '';
+      $("llmReplyPrompt").value = d.llm_module_reply_prompt || '';
+      $("llmReviewPrompt").value = d.llm_module_review_prompt || '';
+      $("llmStatus").textContent = `LLM配置：enabled=${d.llm_enabled ? '是':'否'} provider=${d.llm_provider || '(空)'} model=${d.llm_model || '(空)'} retries=${d.llm_max_retries ?? 1} fallback=${d.llm_fallback_enabled ? '开' : '关'} key=${d.llm_api_key_present ? '已配置' : '未配置(将尝试本地secret)'} backupKey=${d.llm_fallback_api_key_present ? '已配置' : '未配置(将尝试本地secret)'}`;
     }
 
     async function saveLLM() {
@@ -183,14 +231,29 @@
         llm_model: String($("llmModel").value || '').trim() || null,
         llm_timeout: Number($("llmTimeout").value || 30),
         llm_insecure_skip_verify: !!$("llmInsecure").checked,
-        llm_system_prompt: String($("llmPrompt").value || '').trim() || null,
+        llm_max_retries: Number($("llmMaxRetries").value || 1),
+        llm_retry_backoff_ms: Number($("llmBackoffMs").value || 600),
+        llm_fallback_enabled: !!$("llmFallbackEnabled").checked,
+        llm_fallback_provider: String($("llmFallbackProvider").value || '').trim() || null,
+        llm_fallback_base_url: String($("llmFallbackBaseUrl").value || '').trim() || null,
+        llm_fallback_model: String($("llmFallbackModel").value || '').trim() || null,
+        llm_fallback_timeout: Number($("llmFallbackTimeout").value || 30),
+        llm_global_prompt: String($("llmGlobalPrompt").value || '').trim() || null,
+        llm_module_profile_prompt: String($("llmProfilePrompt").value || '').trim() || null,
+        llm_module_reply_prompt: String($("llmReplyPrompt").value || '').trim() || null,
+        llm_module_review_prompt: String($("llmReviewPrompt").value || '').trim() || null,
+        // 兼容旧字段
+        llm_system_prompt: null,
       };
       const key = String($("llmApiKey").value || '').trim();
       if (key) payload.llm_api_key = key;
+      const fallbackKey = String($("llmFallbackApiKey").value || '').trim();
+      if (fallbackKey) payload.llm_fallback_api_key = fallbackKey;
       const res = await fetch('/settings/llm', { method:'PUT', headers:{'Content-Type':'application/json'}, body: JSON.stringify(payload) });
       const d = await res.json();
       if (!res.ok) throw new Error(d.detail || '保存LLM配置失败');
       $("llmApiKey").value = '';
+      $("llmFallbackApiKey").value = '';
       await loadLLM();
     }
 
@@ -199,7 +262,9 @@
       const res = await fetch('/llm/test', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({}) });
       const d = await res.json();
       if (!res.ok) throw new Error(d.detail || '测试失败');
-      $("llmTest").textContent = `LLM测试：成功，耗时 ${d.latency_seconds}s，样例=${d.preview_reply || '(空)'}`;
+      const ob = d.observability || {};
+      const obText = `主尝试=${ob.attempts_primary ?? 0}, 备尝试=${ob.attempts_fallback ?? 0}, 总重试=${ob.retries_total ?? 0}, 使用备份=${ob.used_fallback ? '是' : '否'}`;
+      $("llmTest").textContent = `LLM测试：成功，耗时 ${d.latency_seconds}s，样例=${d.preview_reply || '(空)'}；${obText}`;
     }
 
     async function loadKnowledge() {
@@ -221,9 +286,32 @@
           const x = await r.json();
           if (!r.ok) return alert(x.detail || '删除失败');
           await loadKnowledge();
+          await loadRagStats();
         });
         box.appendChild(row);
       }
+    }
+
+    async function loadRagStats() {
+      const res = await fetch('/settings/rag/stats');
+      const d = await res.json();
+      if (!res.ok) throw new Error(d.detail || '加载RAG状态失败');
+      const stats = $("ragStats");
+      const list = $("ragSourceList");
+      if (!d.exists) {
+        stats.textContent = `RAG状态：未找到向量库 (${d.db_path || 'data/rag.db'})`;
+        list.innerHTML = '';
+        return;
+      }
+      stats.textContent = `RAG状态：已加载 ${d.source_count || 0} 本资料，${d.total_chunks || 0} 个切片`;
+      const rows = Array.isArray(d.sources) ? d.sources : [];
+      if (!rows.length) {
+        list.innerHTML = '<div class="muted">暂无来源</div>';
+        return;
+      }
+      list.innerHTML = rows.slice(0, 50).map((x) => (
+        `<div class="kb-item"><div><strong>${x.source || '(untitled)'}</strong></div><div class="muted">${x.chunks || 0} chunks</div></div>`
+      )).join('');
     }
 
     async function uploadKnowledge() {
@@ -239,6 +327,7 @@
       $("kbTitle").value = '';
       $("kbFile").value = '';
       await loadKnowledge();
+      await loadRagStats();
     }
 
     async function loadLearningReport() {
@@ -263,6 +352,7 @@
 
     $("visionProvider").addEventListener('change', () => applyProviderPreset('vision'));
     $("llmProvider").addEventListener('change', () => applyProviderPreset('llm'));
+    $("llmFallbackProvider").addEventListener('change', () => applyProviderPreset('llm-fallback'));
     $("saveVisionBtn").addEventListener('click', () => saveVision().catch((e)=>alert(e.message)));
     $("saveLlmBtn").addEventListener('click', () => saveLLM().catch((e)=>alert(e.message)));
     $("testLlmBtn").addEventListener('click', () => testLLM().catch((e)=>$("llmTest").textContent=`LLM测试：失败 - ${e.message}`));
@@ -270,8 +360,8 @@
     $("refreshLearnBtn").addEventListener('click', () => loadLearningReport().catch((e)=>alert(e.message)));
     $("openConsoleBtn").addEventListener('click', () => window.open('/console', '_self'));
 
-    Promise.all([loadVision(), loadLLM(), loadKnowledge(), loadLearningReport()])
-      .then(() => { applyProviderPreset('vision'); applyProviderPreset('llm'); })
+    Promise.all([loadVision(), loadLLM(), loadKnowledge(), loadRagStats(), loadLearningReport()])
+      .then(() => { applyProviderPreset('vision'); applyProviderPreset('llm'); applyProviderPreset('llm-fallback'); })
       .catch((e) => alert(`初始化失败: ${e.message}`));
   </script>
 </body>

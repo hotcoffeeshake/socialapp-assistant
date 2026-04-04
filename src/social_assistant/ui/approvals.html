@@ -21,6 +21,48 @@
     .toolbar.tight { margin-bottom: 0; }
     h1 { font-size: 22px; margin: 0 0 10px 0; }
     .muted { color: var(--muted); font-size: 13px; }
+    .analysis-content {
+      background: #f8fafc;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      padding: 12px;
+      color: #334155;
+      font-size: 13px;
+      line-height: 1.75;
+      white-space: normal;
+    }
+    .analysis-block + .analysis-block {
+      margin-top: 10px;
+      padding-top: 10px;
+      border-top: 1px dashed #dbe3ee;
+    }
+    .analysis-title {
+      margin: 0 0 6px 0;
+      font-size: 13px;
+      color: #0f766e;
+      font-weight: 700;
+    }
+    .profile-turn-card {
+      border-top: 1px solid #e5e7eb;
+      padding: 8px 0;
+    }
+    .profile-turn-meta {
+      font-size: 12px;
+      color: #6b7280;
+      margin-bottom: 4px;
+    }
+    .profile-turn-line {
+      margin: 4px 0;
+      line-height: 1.55;
+      color: #374151;
+      font-size: 13px;
+    }
+    .profile-turn-label {
+      display: inline-block;
+      min-width: 58px;
+      color: #0f766e;
+      font-weight: 600;
+    }
     input, textarea, button { font: inherit; }
     input, textarea { border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; }
     input { min-width: 180px; }
@@ -84,7 +126,10 @@
       border-radius: 14px;
       box-shadow: 0 16px 40px rgba(17, 24, 39, 0.25);
       padding: 14px;
+      max-height: 88vh;
+      overflow-y: auto;
     }
+    #profileBuildModal .modal { width: min(760px, 100%); }
     .modal h3 {
       margin: 0 0 8px 0;
       font-size: 18px;
@@ -350,7 +395,7 @@
     .ai-reply-options { display: grid; gap: 6px; }
     .ai-reply-option {
       display: flex;
-      align-items: center;
+      align-items: flex-start;
       gap: 8px;
       background: #fff;
       border: 1px solid #bbf7d0;
@@ -367,7 +412,14 @@
       display: flex; align-items: center; justify-content: center;
       flex-shrink: 0;
     }
-    .ai-reply-text { flex: 1; font-size: 13px; color: #1f2937; }
+    .ai-reply-main { flex: 1; min-width: 0; }
+    .ai-reply-text { font-size: 13px; color: #1f2937; }
+    .ai-reply-reason {
+      margin-top: 4px;
+      font-size: 12px;
+      color: #6b7280;
+      line-height: 1.5;
+    }
     .ai-use-btn {
       background: #10b981;
       color: #fff;
@@ -890,16 +942,37 @@
     </div>
     <div class="card">
       <div class="toolbar tight">
+        <span class="pill">档案管理</span>
+      </div>
+      <div class="toolbar" style="margin-top:8px;">
+        <input id="manageProfileId" placeholder="profile id" />
+        <input id="manageDisplayName" placeholder="显示名（可选）" />
+        <button id="saveProfileMetaBtn" class="secondary">保存档案名</button>
+      </div>
+      <div class="toolbar">
+        <input id="renameProfileIdInput" placeholder="重命名为新的 profile id" />
+        <button id="renameProfileBtn" class="secondary">重命名ID</button>
+        <button id="deleteProfileBtn" class="reject">删除档案</button>
+      </div>
+      <div class="toolbar">
+        <button id="createProfileBtn">新建档案并上传截图</button>
+        <button id="editProfileDossierBtn" class="secondary">修改档案并重新分析</button>
+      </div>
+      <div id="manageProfileStatus" class="muted" style="margin-top:6px;">可新建、修改、删除档案。修改档案将进入截图/文本上传分析流程。</div>
+    </div>
+    <div class="card">
+      <div class="toolbar tight">
         <span class="pill">当前档案详情</span>
       </div>
       <div id="profileDetail" class="muted" style="margin-top:8px;">未选择 profile</div>
       <div class="toolbar tight" style="margin-top:10px;">
-        <span class="pill">破冰话术（可编辑）</span>
+        <span class="pill">画像分析</span>
       </div>
-      <div id="profileIcebreakers" class="muted" style="margin-top:8px;">暂无</div>
-      <div class="toolbar deemphasized" style="margin-top:8px;">
-        <button id="saveProfileIcebreakersBtn" class="secondary">保存话术修改</button>
+      <div id="profileAnalysisText" class="analysis-content" style="margin-top:8px; max-height:300px; overflow:auto;">暂无分析</div>
+      <div class="toolbar tight" style="margin-top:10px;">
+        <span class="pill">破冰话术</span>
       </div>
+      <div class="muted" style="margin-top:8px;">破冰话术请在「建档弹窗」或「审批工作台」中选择、重生成与保存。</div>
       <div class="toolbar tight" style="margin-top:10px;">
         <span class="pill">最近聊天记录</span>
       </div>
@@ -1007,17 +1080,33 @@
         <input id="buildDisplayName" placeholder="显示名（可选）" />
       </div>
       <textarea id="buildSourceText" placeholder="粘贴对方资料、聊天片段、你已知信息（可选）"></textarea>
+      <div class="muted">首次生成时可选填：破冰思路（后续也可在下方“按意图重生成”）</div>
+      <textarea id="buildIcebreakerHint" placeholder="首次生成破冰思路（可选）：例如“先从旅行聊起，语气轻松不冒进”"></textarea>
       <div class="toolbar" style="margin-top:8px;">
         <input id="buildImageFile" type="file" accept="image/*" multiple />
         <button id="submitBuildBtn">保存并分析</button>
         <button id="cancelBuildBtn" class="secondary">取消</button>
       </div>
       <div class="muted">支持一次上传多张图片；会自动OCR后合并到建档资料。</div>
+      <div id="buildAnalysisBox" class="section" style="display:none;">
+        <div class="muted"><b>聊天对象分析</b></div>
+        <div id="buildAnalysisText" class="muted" style="margin-top:8px; white-space:pre-wrap; max-height:220px; overflow:auto;"></div>
+      </div>
       <div id="buildIcebreakerBox" class="section" style="display:none;">
         <div class="muted"><b>建档后破冰建议（可修改再保存）</b></div>
+        <div class="ai-chat-section" style="margin-top:10px;">
+          <div class="ai-chat-label">告诉 AI 你的破冰意图，再生成更贴近的话术</div>
+          <div class="ai-chat-row">
+            <input id="buildRegenTopicInput" type="text" placeholder="例如：偏轻松调侃、先聊旅行、先建立安全感..." />
+            <button id="regenBuildByTopicBtn" class="secondary">按意图重生成</button>
+          </div>
+          <div id="buildRegenTopicStatus" class="ai-chat-result" style="display:none;"></div>
+        </div>
         <div id="buildIcebreakers" class="muted" style="margin-top:8px;"></div>
-        <div class="toolbar deemphasized" style="margin-top:8px;">
+        <div class="toolbar" style="margin-top:8px;">
+          <button id="regenBuildSelectedBtn" class="secondary">重新生成选中话术</button>
           <button id="saveBuildIcebreakersBtn" class="secondary">保存话术修改</button>
+          <button id="saveBuildAndExitBtn">保存并退出建档</button>
         </div>
       </div>
       <div id="buildStatus" class="muted"></div>
@@ -1173,6 +1262,20 @@
       return $("profileId").value.trim();
     }
 
+    function getManageProfileIdOptional() {
+      return String($("manageProfileId")?.value || "").trim();
+    }
+
+    function syncManageProfileInputs(profileId, displayName = "") {
+      const pid = String(profileId || "").trim();
+      if ($("manageProfileId")) $("manageProfileId").value = pid;
+      if ($("renameProfileIdInput")) $("renameProfileIdInput").value = "";
+      if ($("manageDisplayName")) {
+        const nextName = pid ? (String(displayName || "").trim() || pid) : "";
+        $("manageDisplayName").value = nextName;
+      }
+    }
+
     async function fetchQueue() {
       const profile = $("profileId").value.trim();
       if (!profile) {
@@ -1192,6 +1295,7 @@
       if (!v) return;
       const prev = getProfileIdOptional();
       $("profileId").value = v;
+      syncManageProfileInputs(v, v);
       if (normalizeProfileId(prev) !== normalizeProfileId(v)) {
         $("ocrText").value = "";
         $("draftInfo").textContent = "草稿状态: 已切换 profile，等待新识别";
@@ -1205,6 +1309,7 @@
       $("profileId").value = next;
       $("profileSelect").value = next;
       $("buildProfileId").value = next;
+      syncManageProfileInputs(next, next);
       if (normalizeProfileId(prev) !== normalizeProfileId(next)) {
         $("ocrText").value = "";
         $("draftInfo").textContent = `草稿状态: profile 已切换到 ${next}，准备重新识别...`;
@@ -1212,10 +1317,29 @@
       loadProfileDetail().catch(() => {});
     }
 
+    function normalizeIcebreakerItems(items, maxItems = 12) {
+      const list = [];
+      const rows = Array.isArray(items) ? items : [];
+      for (const row of rows) {
+        let draft = "";
+        let reason = "";
+        if (typeof row === "string") {
+          draft = row.trim();
+        } else if (row && typeof row === "object") {
+          draft = String(row.draft || row.reply || row.text || "").trim();
+          reason = String(row.reason || row.why || "").trim();
+        }
+        if (!draft) continue;
+        list.push({ draft, reason: reason || "贴合当前画像和语境。" });
+        if (list.length >= maxItems) break;
+      }
+      return list;
+    }
+
     function renderIcebreakers(containerId, items) {
       const box = $(containerId);
       if (!box) return;
-      const list = Array.isArray(items) ? items : [];
+      const list = normalizeIcebreakerItems(items, 12);
       if (!list.length) {
         box.textContent = "暂无破冰话术";
         return;
@@ -1229,13 +1353,79 @@
               <input type="radio" name="${containerId}-picked" data-icebreaker-pick="1" data-idx="${idx}" ${idx === 0 ? "checked" : ""} />
               <span>话术 ${idx + 1}（选择后可作为首句）</span>
             </label>
-            <button class="secondary deemphasized" data-regen-icebreaker="1" data-container="${containerId}" data-idx="${idx}">重新生成</button>
+            <button class="secondary" data-regen-icebreaker="1" data-container="${containerId}" data-idx="${idx}">重新生成</button>
           </div>
           <textarea data-icebreaker-draft="1" data-idx="${idx}" style="min-height:66px;">${draft}</textarea>
           <div class="muted" style="margin-top:4px;">推荐理由：${reason || "-"}</div>
           <input data-icebreaker-reason="1" data-idx="${idx}" value="${reason}" placeholder="可修改推荐理由（可选）" />
         </div>`;
       }).join("");
+    }
+
+    function escapeHtml(v) {
+      return String(v || "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;");
+    }
+
+    function formatAnalysisHtml(text) {
+      const raw = String(text || "").trim();
+      if (!raw) return "暂无分析";
+      const blocks = raw.split(/\n{2,}/).map((x) => x.trim()).filter(Boolean);
+      return blocks.map((block) => {
+        const titleMatch = block.match(/^【([^】]+)】\s*([\s\S]*)$/);
+        if (titleMatch) {
+          const title = escapeHtml(titleMatch[1] || "");
+          const body = escapeHtml(titleMatch[2] || "").replace(/\n/g, "<br/>");
+          return `<div class="analysis-block"><div class="analysis-title">【${title}】</div><div>${body || "（无）"}</div></div>`;
+        }
+        return `<div class="analysis-block">${escapeHtml(block).replace(/\n/g, "<br/>")}</div>`;
+      }).join("");
+    }
+
+    function stripSpeakerPrefix(text) {
+      return String(text || "")
+        .replace(/^\[(?:对方|other|我|self|系统|system)\]\s*[::：]\s*/i, "")
+        .trim();
+    }
+
+    function parseChatLines(rawText) {
+      const lines = String(rawText || "").split(/\r?\n/).map((x) => x.trim()).filter(Boolean);
+      const parsed = [];
+      for (const line of lines) {
+        let m = line.match(/^\[(对方|other)\]\s*[::：]\s*(.+)$/i);
+        if (m) {
+          parsed.push({ role: "other", text: String(m[2] || "").trim() });
+          continue;
+        }
+        m = line.match(/^\[(我|self)\]\s*[::：]\s*(.+)$/i);
+        if (m) {
+          parsed.push({ role: "self", text: String(m[2] || "").trim() });
+          continue;
+        }
+      }
+      return parsed;
+    }
+
+    function renderProfileTurnRow(turn) {
+      const meta = `${escapeHtml(turn.timestamp || "")} · ${escapeHtml(turn.approval_status || "pending")} · ${escapeHtml(turn.generation_source || "rule")}`;
+      const rawIncoming = String(turn.incoming_text || "");
+      const parsed = parseChatLines(rawIncoming);
+      const parsedOther = parsed.filter((x) => x.role === "other");
+      const parsedSelf = parsed.filter((x) => x.role === "self");
+      const latestOther = (parsedOther.length ? parsedOther[parsedOther.length - 1].text : stripSpeakerPrefix(rawIncoming)).trim();
+      const approved = String(turn.approved_reply || "").trim();
+      const latestSelf = (parsedSelf.length ? parsedSelf[parsedSelf.length - 1].text : "").trim();
+      const finalSent = approved || latestSelf;
+      const suggested = String(turn.suggested_reply || "").trim();
+      const finalDisplay = finalSent || "（未回收到你发送的文本）";
+      return `<div class="profile-turn-card">
+        <div class="profile-turn-meta">${meta}</div>
+        <div class="profile-turn-line"><span class="profile-turn-label">A 对方</span>${escapeHtml(latestOther || "（空）")}</div>
+        <div class="profile-turn-line"><span class="profile-turn-label">B 我方</span>${escapeHtml(finalDisplay)}</div>
+        <div class="profile-turn-line"><span class="profile-turn-label">AI建议</span>${escapeHtml(suggested || "（无）")}</div>
+      </div>`;
     }
 
     function collectIcebreakersFromContainer(containerId) {
@@ -1283,12 +1473,17 @@
         : getProfileIdOptional();
       if (!profileId) throw new Error("缺少 profile id");
       const items = collectIcebreakersFromContainer(containerId);
+      const backupItems = items.slice();
       const selectedIndexBefore = getSelectedIcebreakerIndex(containerId);
       const payload = {
         profile_id: profileId,
         index: Number(index),
         items: items,
       };
+      if (containerId === "buildIcebreakers") {
+        const userHint = String($("buildRegenTopicInput").value || $("buildIcebreakerHint").value || "").trim();
+        if (userHint) payload.user_hint = userHint;
+      }
       const res = await fetch("/profiles/dossier/icebreakers/regenerate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -1296,22 +1491,33 @@
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.detail || "重新生成失败");
-      const nextItems = Array.isArray(data.icebreakers) ? data.icebreakers : [];
+      const nextItems = normalizeIcebreakerItems(data.icebreakers, 12);
+      if (!nextItems.length) {
+        renderIcebreakers(containerId, backupItems);
+        throw new Error("重新生成返回为空，已保留原话术，请重试");
+      }
       renderIcebreakers(containerId, nextItems);
       const keepIdx = Math.max(0, Math.min(selectedIndexBefore, nextItems.length - 1));
       const pick = document.querySelector(`input[name=\"${containerId}-picked\"][data-idx=\"${keepIdx}\"]`);
       if (pick) pick.checked = true;
     }
 
+    async function regenerateSelectedIcebreaker(containerId) {
+      const idx = getSelectedIcebreakerIndex(containerId);
+      await regenerateIcebreaker(containerId, idx);
+    }
+
     async function loadProfileDetail() {
       const detailEl = $("profileDetail");
+      const analysisEl = $("profileAnalysisText");
       const turnsEl = $("profileTurns");
-      if (!detailEl || !turnsEl) return;
+      if (!detailEl || !turnsEl || !analysisEl) return;
       const profileId = getProfileIdOptional();
       if (!profileId) {
         detailEl.textContent = "未选择 profile";
+        analysisEl.innerHTML = "暂无分析";
         turnsEl.textContent = "";
-        renderIcebreakers("profileIcebreakers", []);
+        syncManageProfileInputs("", "");
         return;
       }
       const res = await fetch(`/profiles/${encodeURIComponent(profileId)}/detail?limit=40`);
@@ -1320,36 +1526,22 @@
       const dossier = data.dossier;
       if (!dossier) {
         detailEl.textContent = `${profileId}（未建档）`;
-        renderIcebreakers("profileIcebreakers", []);
+        analysisEl.innerHTML = "暂无分析";
+        syncManageProfileInputs(profileId, profileId);
       } else {
         const analysis = String(dossier.analysis_text || "").trim();
         const status = String(dossier.status || "building");
         const opener = String(dossier.opener_text || "").trim();
-        detailEl.innerHTML = `<strong>${dossier.display_name || profileId}</strong> <span style="color:#64748b;">(${profileId}) · status=${status}</span><br/>${analysis ? analysis.replace(/\n/g, "<br/>") : "暂无分析"}${opener ? `<br/><br/><b>当前首句:</b> ${opener.replace(/</g, "&lt;")}` : ""}`;
-        const icebreakers = Array.isArray(dossier.icebreakers) ? dossier.icebreakers : [];
-        renderIcebreakers("profileIcebreakers", icebreakers);
-        if (opener) {
-          const draftNodes = Array.from(document.querySelectorAll("#profileIcebreakers [data-icebreaker-draft]"));
-          const idx = draftNodes.findIndex((n) => String(n.value || "").trim() === opener);
-          if (idx >= 0) {
-            const pick = document.querySelector(`#profileIcebreakers input[name="profileIcebreakers-picked"][data-idx="${idx}"]`);
-            if (pick) pick.checked = true;
-          }
-        }
+        detailEl.innerHTML = `<strong>${dossier.display_name || profileId}</strong> <span style="color:#64748b;">(${profileId}) · status=${status}</span>${opener ? `<br/><b>当前首句:</b> ${opener.replace(/</g, "&lt;")}` : ""}`;
+        syncManageProfileInputs(profileId, String(dossier.display_name || profileId));
+        analysisEl.innerHTML = formatAnalysisHtml(analysis || "");
       }
       const turns = Array.isArray(data.recent_turns) ? data.recent_turns : [];
       if (!turns.length) {
         turnsEl.textContent = "暂无聊天记录";
         return;
       }
-      turnsEl.innerHTML = turns.slice(0, 25).map((t) => (
-        `<div style="border-top:1px solid #e5e7eb; padding:6px 0;">
-          <div style="font-size:12px;color:#6b7280;">${t.timestamp || ""} · ${t.approval_status || "pending"} · ${t.generation_source || "rule"}</div>
-          <div><b>对话:</b> ${(t.incoming_text || "").replace(/</g, "&lt;")}</div>
-          <div><b>AI建议:</b> ${(t.suggested_reply || "").replace(/</g, "&lt;")}</div>
-          <div><b>最终发送:</b> ${(t.approved_reply || "").replace(/</g, "&lt;") || "-"}</div>
-        </div>`
-      )).join("");
+      turnsEl.innerHTML = turns.slice(0, 25).map((t) => renderProfileTurnRow(t)).join("");
     }
 
     async function loadDossierList() {
@@ -1379,12 +1571,55 @@
       });
     }
 
+    async function saveProfileMeta(profileId, displayName) {
+      const pid = String(profileId || "").trim();
+      if (!pid) throw new Error("profile id 不能为空");
+      const payload = { profile_id: pid, display_name: String(displayName || "").trim() || pid };
+      const res = await fetch("/profiles/save", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail || "保存档案失败");
+      return data;
+    }
+
+    async function renameProfileId(oldId, newId) {
+      const oldPid = String(oldId || "").trim();
+      const newPid = String(newId || "").trim();
+      if (!oldPid || !newPid) throw new Error("旧ID和新ID都不能为空");
+      const res = await fetch("/profiles/rename", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ old_profile_id: oldPid, new_profile_id: newPid }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail || "重命名失败");
+      return data;
+    }
+
+    async function deleteProfileById(profileId) {
+      const pid = String(profileId || "").trim();
+      if (!pid) throw new Error("profile id 不能为空");
+      const res = await fetch(`/profiles/${encodeURIComponent(pid)}`, { method: "DELETE" });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail || "删除档案失败");
+      return data;
+    }
+
     function openBuildProfileModal(profileIdHint = "") {
       const currentId = String(profileIdHint || getProfileIdOptional() || "").trim();
       $("buildProfileId").value = currentId;
       $("buildDisplayName").value = currentId;
       $("buildSourceText").value = "";
+      $("buildIcebreakerHint").value = "";
+      $("buildRegenTopicInput").value = "";
+      $("buildRegenTopicStatus").style.display = "none";
+      $("buildRegenTopicStatus").textContent = "";
       $("buildImageFile").value = "";
+      $("buildAnalysisText").textContent = "";
+      $("buildAnalysisBox").style.display = "none";
       $("buildIcebreakers").innerHTML = "";
       $("buildIcebreakerBox").style.display = "none";
       $("buildStatus").textContent = "";
@@ -1400,22 +1635,39 @@
       if (!profileId) throw new Error("profile id 不能为空");
       const displayName = String($("buildDisplayName").value || "").trim();
       const sourceText = String($("buildSourceText").value || "").trim();
+      const userHint = String($("buildIcebreakerHint").value || "").trim();
       const files = $("buildImageFile").files ? Array.from($("buildImageFile").files) : [];
       const form = new FormData();
       form.append("profile_id", profileId);
       if (displayName) form.append("display_name", displayName);
       if (sourceText) form.append("source_text", sourceText);
+      if (userHint) form.append("user_hint", userHint);
       files.forEach((file) => form.append("images", file, file.name || "profile.png"));
       const res = await fetch("/profiles/dossier/upload", { method: "POST", body: form });
       const data = await res.json();
       if (!res.ok) throw new Error(data.detail || "建档失败");
       applyResolvedProfile(profileId, getProfileIdOptional());
-      const icebreakers = Array.isArray(data.icebreakers) ? data.icebreakers : [];
+      const analysisText = String(data.analysis_text || "").trim();
+      $("buildAnalysisText").textContent = analysisText || "暂无分析结果";
+      $("buildAnalysisBox").style.display = "block";
+      const icebreakers = normalizeIcebreakerItems(data.icebreakers, 12);
       renderIcebreakers("buildIcebreakers", icebreakers);
       $("buildIcebreakerBox").style.display = icebreakers.length ? "block" : "none";
       await refreshProfileOptions();
       await loadProfileDetail();
       return data;
+    }
+
+    async function saveBuildIcebreakersInternal() {
+      const pid = String($("buildProfileId").value || "").trim();
+      if (!pid) throw new Error("缺少 profile id");
+      const items = collectIcebreakersFromContainer("buildIcebreakers");
+      if (!items.length) throw new Error("请先填写至少一条话术");
+      const selectedIndex = getSelectedIcebreakerIndex("buildIcebreakers");
+      await saveIcebreakers(pid, items, selectedIndex);
+      await loadProfileDetail();
+      await refresh();
+      return { profileId: pid, selectedIndex };
     }
 
     async function ensureProfileReadyForChat(profileId, interactive = true) {
@@ -1454,7 +1706,10 @@
     }
 
     async function fetchProfiles(limit = 50) {
-      const res = await fetch(`/profiles?limit=${encodeURIComponent(String(limit))}`);
+      const qs = new URLSearchParams();
+      qs.set("limit", String(limit));
+      qs.set("ready_only", "false");
+      const res = await fetch(`/profiles?${qs.toString()}`);
       if (!res.ok) throw new Error(`profiles fetch failed: ${res.status}`);
       const data = await res.json();
       return Array.isArray(data.items) ? data.items : [];
@@ -1668,6 +1923,7 @@
       const el = document.createElement("div");
       el.className = "item";
       const coachReason = item.coach_reason || "";
+      const esc = (v) => String(v || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
       el.innerHTML = `
         <div class="meta">
           <span>turn_id: ${item.turn_id}</span>
@@ -1677,7 +1933,7 @@
           <span>time: ${item.created_at}</span>
         </div>
         ${coachReason ? `<div class="coach-reason"><span class="coach-reason-icon">💬</span><span class="coach-reason-text">${coachReason}</span></div>` : ""}
-        <div class="reply">${item.suggested_reply}</div>
+        <div class="reply-options-host"><div class="muted">正在生成 3 条建议话术...</div></div>
         <div class="actions">
           <textarea class="final-reply-textarea" placeholder="输入最终审批回复（可修改）">${item.suggested_reply}</textarea>
           <div class="row">
@@ -1703,6 +1959,90 @@
       const aiTopicInput = el.querySelector(".ai-topic-input");
       const aiRegenBtn = el.querySelector(".ai-regen-btn");
       const aiChatResult = el.querySelector(".ai-chat-result");
+      const optionsHost = el.querySelector(".reply-options-host");
+
+      const baseReply = String(item.suggested_reply || "").trim();
+      const backendItems = normalizeSuggestionItems({
+        suggestion_items: item.suggestion_items || item.suggestions || [],
+      });
+      const fallbackItems = baseReply
+        ? [{ reply: baseReply, reason: coachReason || "后端未返回三候选时的单条兜底。" }]
+        : [];
+
+      function normalizeSuggestionItems(data) {
+        const arr = Array.isArray(data?.suggestion_items)
+          ? data.suggestion_items
+          : (Array.isArray(data?.suggestions) ? data.suggestions.map((s) => ({ reply: String(s || ""), reason: "" })) : []);
+        const out = [];
+        for (const row of arr) {
+          const reply = String((row && (row.reply || row.draft)) || "").trim();
+          const reason = String((row && row.reason) || "").trim();
+          if (!reply) continue;
+          out.push({ reply, reason: reason || "该版本更贴合当前对话节奏。" });
+          if (out.length >= 3) break;
+        }
+        return out;
+      }
+
+      function bindUseButtons() {
+        optionsHost.querySelectorAll(".ai-use-btn").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const option = btn.closest(".ai-reply-option");
+            if (!option) return;
+            const replyText = String(option.getAttribute("data-reply") || "").trim();
+            if (!replyText) return;
+            textarea.value = replyText;
+          });
+        });
+      }
+
+      function renderSuggestionOptions(items, comment = "") {
+        const list = Array.isArray(items) ? items : [];
+        const htmlParts = [];
+        if (comment) htmlParts.push(`<div class="ai-coach-comment">${esc(comment)}</div>`);
+        if (!list.length) {
+          htmlParts.push(`<div class="muted">暂无可用建议</div>`);
+        } else {
+          htmlParts.push(`<div class="ai-reply-options">`);
+          list.forEach((r, i) => {
+            const reply = esc(r.reply || "");
+            const reason = esc(r.reason || "");
+            htmlParts.push(
+              `<div class="ai-reply-option" data-reply="${reply.replace(/"/g, "&quot;")}">
+                <span class="ai-reply-num">${i + 1}</span>
+                <div class="ai-reply-main">
+                  <div class="ai-reply-text">${reply}</div>
+                  <div class="ai-reply-reason">理由：${reason || "该版本更贴合当前对话节奏。"}</div>
+                </div>
+                <button class="ai-use-btn">使用</button>
+              </div>`
+            );
+          });
+          htmlParts.push(`</div>`);
+        }
+        optionsHost.innerHTML = htmlParts.join("");
+        bindUseButtons();
+      }
+
+      async function fetchCoachSuggestions(topic = "") {
+        const payload = { profile_id: item.profile_id, turn_id: Number(item.turn_id) };
+        if (topic) payload.user_topic = topic;
+        const res = await fetch("/coach/review", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "生成失败");
+        const items = normalizeSuggestionItems(data);
+        const comment = String(data.coach_comment || data.review_text || "").trim();
+        return { items, comment };
+      }
+
+      renderSuggestionOptions(
+        backendItems.length ? backendItems : fallbackItems,
+        coachReason || (backendItems.length ? "已使用后端原生三候选。" : "仅有单条草稿，可手动重生成。")
+      );
 
       // AI 重新生成按钮
       aiRegenBtn.addEventListener("click", async () => {
@@ -1719,45 +2059,12 @@
         aiChatResult.className = "ai-chat-result ai-chat-loading";
         aiChatResult.textContent = "AI 正在结合你的想法重新生成...";
         try {
-          const res = await fetch("/coach/review", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ profile_id: item.profile_id, user_topic: topic }),
-          });
-          const data = await res.json();
-          if (!res.ok) throw new Error(data.detail || "生成失败");
-          const newReplies = data.suggestions || data.suggested_replies || [];
-          const comment = data.review_text || data.coach_comment || data.comment || "";
+          const { items, comment } = await fetchCoachSuggestions(topic);
+          if (!items.length) throw new Error("AI 未返回可用建议");
+          renderSuggestionOptions(items, comment);
           aiChatResult.className = "ai-chat-result ai-chat-success";
-          let html = "";
-          if (comment) html += `<div class="ai-coach-comment">${comment}</div>`;
-          if (newReplies.length > 0) {
-            html += `<div class="ai-reply-options">`;
-            newReplies.forEach((r, i) => {
-              html += `<div class="ai-reply-option" data-reply="${r.replace(/"/g, '&quot;')}">
-                <span class="ai-reply-num">${i + 1}</span>
-                <span class="ai-reply-text">${r}</span>
-                <button class="ai-use-btn">使用</button>
-              </div>`;
-            });
-            html += `</div>`;
-          } else if (data.reply || data.suggested_reply) {
-            const singleReply = data.reply || data.suggested_reply;
-            html += `<div class="ai-reply-option" data-reply="${singleReply.replace(/"/g, '&quot;')}">
-              <span class="ai-reply-text">${singleReply}</span>
-              <button class="ai-use-btn">使用</button>
-            </div>`;
-          }
-          aiChatResult.innerHTML = html;
-          // 绑定「使用」按钮
-          aiChatResult.querySelectorAll(".ai-use-btn").forEach(btn => {
-            btn.addEventListener("click", () => {
-              const replyText = btn.closest(".ai-reply-option").dataset.reply;
-              textarea.value = replyText;
-              aiChatResult.style.display = "none";
-              aiTopicInput.value = "";
-            });
-          });
+          aiChatResult.textContent = "已更新上方 3 条建议，可点“使用”快速填入，也可手动改写。";
+          aiTopicInput.value = "";
         } catch (err) {
           aiChatResult.className = "ai-chat-result ai-chat-error";
           aiChatResult.textContent = `生成失败: ${err.message}`;
@@ -2252,10 +2559,6 @@
         if (containerId === "buildIcebreakers") {
           $("buildStatus").textContent = "已生成新话术（仅手动触发，不会自动定时刷新）";
         }
-        if (containerId === "profileIcebreakers") {
-          alert("已生成新话术");
-          await loadProfileDetail();
-        }
       } catch (err) {
         if (containerId === "buildIcebreakers") {
           $("buildStatus").textContent = `重新生成失败: ${err.message}`;
@@ -2292,37 +2595,144 @@
     $("submitBuildBtn").addEventListener("click", async () => {
       try {
         $("buildStatus").textContent = "建档中...";
-        await submitBuildProfile();
-        $("buildStatus").textContent = "建档完成：已生成3条破冰话术，可先修改再点“保存话术修改”。";
+        const data = await submitBuildProfile();
+        const hasAnalysis = String(data.analysis_text || "").trim().length > 0;
+        $("buildStatus").textContent = hasAnalysis
+          ? "建档完成：已生成分析和破冰话术，可修改后点“保存并退出建档”。"
+          : "建档完成：分析为空，已生成破冰话术，可补充资料后再点“保存并退出建档”。";
       } catch (err) {
         $("buildStatus").textContent = `建档失败: ${err.message}`;
       }
     });
     $("saveBuildIcebreakersBtn").addEventListener("click", async () => {
       try {
-        const pid = String($("buildProfileId").value || "").trim();
-        if (!pid) throw new Error("缺少 profile id");
-        const items = collectIcebreakersFromContainer("buildIcebreakers");
-        if (!items.length) throw new Error("请先填写至少一条话术");
-        const selectedIndex = getSelectedIcebreakerIndex("buildIcebreakers");
-        await saveIcebreakers(pid, items, selectedIndex);
+        await saveBuildIcebreakersInternal();
         $("buildStatus").textContent = "话术保存成功";
-        await loadProfileDetail();
       } catch (err) {
         $("buildStatus").textContent = `保存失败: ${err.message}`;
       }
     });
-    $("saveProfileIcebreakersBtn").addEventListener("click", async () => {
+    $("saveBuildAndExitBtn").addEventListener("click", async () => {
       try {
-        const pid = getProfileIdRequired();
-        const items = collectIcebreakersFromContainer("profileIcebreakers");
-        if (!items.length) throw new Error("请先填写至少一条话术");
-        const selectedIndex = getSelectedIcebreakerIndex("profileIcebreakers");
-        await saveIcebreakers(pid, items, selectedIndex);
-        alert("话术保存成功");
-        await loadProfileDetail();
+        $("buildStatus").textContent = "正在保存并退出...";
+        await saveBuildIcebreakersInternal();
+        closeBuildProfileModal();
+        switchTab("workbench");
+        await refresh();
       } catch (err) {
-        alert(String(err.message || err));
+        $("buildStatus").textContent = `保存并退出失败: ${err.message}`;
+      }
+    });
+    $("regenBuildSelectedBtn").addEventListener("click", async () => {
+      try {
+        $("buildStatus").textContent = "正在重新生成选中话术...";
+        await regenerateSelectedIcebreaker("buildIcebreakers");
+        $("buildStatus").textContent = "已重新生成选中话术";
+      } catch (err) {
+        $("buildStatus").textContent = `重新生成失败: ${err.message}`;
+      }
+    });
+    $("regenBuildByTopicBtn").addEventListener("click", async () => {
+      const statusEl = $("buildRegenTopicStatus");
+      try {
+        const topic = String($("buildRegenTopicInput").value || "").trim();
+        if (!topic) throw new Error("请先输入你的破冰意图");
+        statusEl.style.display = "block";
+        statusEl.className = "ai-chat-result ai-chat-loading";
+        statusEl.textContent = "AI 正在按你的意图重生成选中话术...";
+        await regenerateSelectedIcebreaker("buildIcebreakers");
+        statusEl.className = "ai-chat-result ai-chat-success";
+        statusEl.textContent = "已按你的意图生成新话术，可继续修改后保存";
+        $("buildStatus").textContent = "已按意图重生成";
+      } catch (err) {
+        statusEl.style.display = "block";
+        statusEl.className = "ai-chat-result ai-chat-error";
+        statusEl.textContent = String(err.message || err);
+      }
+    });
+    $("createProfileBtn").addEventListener("click", async () => {
+      const statusEl = $("manageProfileStatus");
+      try {
+        const pid = getManageProfileIdOptional() || getProfileIdOptional();
+        if (!pid) throw new Error("请先输入 profile id");
+        statusEl.textContent = "正在创建档案...";
+        await saveProfileMeta(pid, String($("manageDisplayName").value || "").trim() || pid);
+        applyResolvedProfile(pid, getProfileIdOptional());
+        await refreshProfileOptions();
+        await loadDossierList();
+        openBuildProfileModal(pid);
+        statusEl.textContent = "已创建档案，请上传截图/文本后点“保存并分析”";
+      } catch (err) {
+        statusEl.textContent = `创建失败: ${err.message}`;
+      }
+    });
+    $("editProfileDossierBtn").addEventListener("click", async () => {
+      const statusEl = $("manageProfileStatus");
+      try {
+        const pid = getManageProfileIdOptional() || getProfileIdOptional();
+        if (!pid) throw new Error("请先选择或输入 profile id");
+        applyResolvedProfile(pid, getProfileIdOptional());
+        openBuildProfileModal(pid);
+        statusEl.textContent = "请在建档弹窗上传截图或补充文本，然后点击“保存并分析”";
+      } catch (err) {
+        statusEl.textContent = `打开建档失败: ${err.message}`;
+      }
+    });
+    $("saveProfileMetaBtn").addEventListener("click", async () => {
+      const statusEl = $("manageProfileStatus");
+      try {
+        const pid = getManageProfileIdOptional() || getProfileIdOptional();
+        if (!pid) throw new Error("请先输入 profile id");
+        const displayName = String($("manageDisplayName").value || "").trim() || pid;
+        await saveProfileMeta(pid, displayName);
+        applyResolvedProfile(pid, getProfileIdOptional());
+        await refreshProfileOptions();
+        await loadDossierList();
+        await loadProfileDetail();
+        statusEl.textContent = "档案名已保存";
+      } catch (err) {
+        statusEl.textContent = `保存失败: ${err.message}`;
+      }
+    });
+    $("renameProfileBtn").addEventListener("click", async () => {
+      const statusEl = $("manageProfileStatus");
+      try {
+        const oldId = getManageProfileIdOptional() || getProfileIdOptional();
+        const newId = String($("renameProfileIdInput").value || "").trim();
+        if (!oldId) throw new Error("请先选择要重命名的档案");
+        if (!newId) throw new Error("请先输入新的 profile id");
+        await renameProfileId(oldId, newId);
+        applyResolvedProfile(newId, oldId);
+        await refreshProfileOptions();
+        await loadDossierList();
+        await loadProfileDetail();
+        statusEl.textContent = `已重命名：${oldId} → ${newId}`;
+      } catch (err) {
+        statusEl.textContent = `重命名失败: ${err.message}`;
+      }
+    });
+    $("deleteProfileBtn").addEventListener("click", async () => {
+      const statusEl = $("manageProfileStatus");
+      try {
+        const pid = getManageProfileIdOptional() || getProfileIdOptional();
+        if (!pid) throw new Error("请先选择要删除的档案");
+        const ok = window.confirm(`确认删除档案 ${pid}？\n会同时删除画像、聊天记录和审批历史。`);
+        if (!ok) return;
+        const ret = await deleteProfileById(pid);
+        if (!ret.deleted) throw new Error("未找到该档案");
+        if (normalizeProfileId(getProfileIdOptional()) === normalizeProfileId(pid)) {
+          $("profileId").value = "";
+          $("profileSelect").value = "";
+          syncManageProfileInputs("", "");
+          $("ocrText").value = "";
+        }
+        await refreshProfileOptions();
+        await loadDossierList();
+        await loadProfileDetail();
+        await refresh();
+        statusEl.textContent = `档案已删除：${pid}`;
+      } catch (err) {
+        statusEl.textContent = `删除失败: ${err.message}`;
       }
     });
     loadLLMConfigFromServer()
