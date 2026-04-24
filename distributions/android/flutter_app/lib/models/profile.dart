@@ -1,39 +1,58 @@
+import 'package:characters/characters.dart';
+
 class Profile {
-  final String profileId;
+  final String id;
   final String displayName;
-  final String? dossierText;
-  final List<String> icebreakers;
-  final DateTime? updatedAt;
+  final String? relationshipStage;
+  final List<String> tags;
+  final DateTime createdAt;
+  final DateTime lastActiveAt;
 
   const Profile({
-    required this.profileId,
+    required this.id,
     required this.displayName,
-    this.dossierText,
-    this.icebreakers = const [],
-    this.updatedAt,
+    this.relationshipStage,
+    this.tags = const [],
+    required this.createdAt,
+    required this.lastActiveAt,
   });
 
-  factory Profile.fromJson(Map<String, dynamic> j) {
-    final rawIce = j['icebreakers'] as List? ?? [];
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'display_name': displayName,
+        'relationship_stage': relationshipStage,
+        'tags': tags,
+        'created_at': createdAt.toIso8601String(),
+        'last_active_at': lastActiveAt.toIso8601String(),
+      };
+
+  factory Profile.fromJson(Map<String, dynamic> j) => Profile(
+        id: j['id'] as String,
+        displayName: j['display_name'] as String,
+        relationshipStage: j['relationship_stage'] as String?,
+        tags: (j['tags'] as List?)?.cast<String>() ?? const [],
+        createdAt: DateTime.parse(j['created_at'] as String),
+        lastActiveAt: DateTime.parse(j['last_active_at'] as String),
+      );
+
+  Profile copyWith({
+    String? displayName,
+    String? relationshipStage,
+    List<String>? tags,
+    DateTime? lastActiveAt,
+  }) {
     return Profile(
-      profileId: j['profile_id'] as String? ?? '',
-      displayName: j['display_name'] as String? ?? j['profile_id'] as String? ?? '?',
-      dossierText: j['dossier_text'] as String?,
-      icebreakers: rawIce.map((i) {
-        if (i is String) return i;
-        if (i is Map) return i['text'] as String? ?? i.toString();
-        return i.toString();
-      }).toList(),
-      updatedAt: j['updated_at'] != null
-          ? DateTime.tryParse(j['updated_at'] as String)
-          : null,
+      id: id,
+      displayName: displayName ?? this.displayName,
+      relationshipStage: relationshipStage ?? this.relationshipStage,
+      tags: tags ?? this.tags,
+      createdAt: createdAt,
+      lastActiveAt: lastActiveAt ?? this.lastActiveAt,
     );
   }
 
   String get initials {
-    final parts = displayName.trim().split(RegExp(r'\s+'));
-    if (parts.length >= 2) return '${parts[0][0]}${parts[1][0]}'.toUpperCase();
-    if (displayName.isNotEmpty) return displayName[0].toUpperCase();
-    return '?';
+    final t = displayName.trim();
+    return t.isEmpty ? '?' : t.characters.first.toUpperCase();
   }
 }
