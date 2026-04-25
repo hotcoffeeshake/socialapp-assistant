@@ -9,6 +9,24 @@ data class ProfileMeta(
     val id: String,
     val displayName: String,
     val relationshipStage: String?,
+    val personalityTags: List<String>,
+    val interestTags: List<String>,
+    val commStyle: String,
+    val riskNotes: String,
+    val suggestedStrategy: String,
+    val icebreakers: List<IcebreakerEntry>,
+)
+
+data class IcebreakerEntry(
+    val draft: String,
+    val reason: String,
+    val style: String,
+)
+
+data class SelfProfile(
+    val selfSummary: String,
+    val toneTraits: List<String>,
+    val avoidPatterns: List<String>,
 )
 
 data class MessageEntry(
@@ -46,10 +64,35 @@ class LocalStore(context: Context) {
         if (!f.exists()) return null
         val j = JSONObject(f.readText())
         return ProfileMeta(
-            id = j.getString("id"),
-            displayName = j.getString("display_name"),
+            id = j.optString("id", id),
+            displayName = j.optString("display_name", id),
             relationshipStage = j.optString("relationship_stage")
                 .takeIf { it.isNotEmpty() && it != "null" },
+            personalityTags = j.optStringList("personality_tags"),
+            interestTags = j.optStringList("interest_tags"),
+            commStyle = j.optString("comm_style", ""),
+            riskNotes = j.optString("risk_notes", ""),
+            suggestedStrategy = j.optString("suggested_strategy", ""),
+            icebreakers = j.optJsonArray("icebreakers")?.let { arr ->
+                (0 until arr.length()).mapNotNull { index ->
+                    val item = arr.opt(index)
+                    when (item) {
+                        is JSONObject -> IcebreakerEntry(
+                            draft = item.optString("draft", item.optString("text", "")),
+                            reason = item.optString("reason", ""),
+                            style = item.optString("style", ""),
+                        )
+
+                        is String -> IcebreakerEntry(
+                            draft = item,
+                            reason = "",
+                            style = "",
+                        )
+
+                        else -> null
+                    }
+                }
+            } ?: emptyList(),
         )
     }
 
@@ -121,4 +164,27 @@ class LocalStore(context: Context) {
             model = j.optString("llm_model", "claude-haiku-4-5-20251001"),
         )
     }
+
+    fun selfProfile(): SelfProfile? {
+        val f = File(root, "self_profile.json")
+        if (!f.exists()) return null
+        val j = JSONObject(f.readText())
+        return SelfProfile(
+            selfSummary = j.optString("self_summary", ""),
+            toneTraits = j.optStringList("tone_traits"),
+            avoidPatterns = j.optStringList("avoid_patterns"),
+        )
+    }
+}
+
+private fun JSONObject.optStringList(key: String): List<String> {
+    val arr = optJsonArray(key) ?: return emptyList()
+    return (0 until arr.length()).mapNotNull { index ->
+        arr.opt(index)?.toString()?.trim()?.takeIf { it.isNotEmpty() }
+    }
+}
+
+private fun JSONObject.optJsonArray(key: String): JSONArray? {
+    val value = opt(key)
+    return if (value is JSONArray) value else null
 }

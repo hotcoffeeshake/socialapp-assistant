@@ -7,14 +7,113 @@ environment:
   sdk: '>=3.3.0 <4.0.0'
 
 dependencies:
+  characters: ^1.4.1
   flutter:
     sdk: flutter
+  google_fonts:
+    hosted:
+      name: google_fonts
+      url: https://pub.dev
+    version: ^6.2.1
+  http:
+    hosted:
+      name: http
+      url: https://pub.dev
+    version: ^1.2.1
+  image_picker:
+    hosted:
+      name: image_picker
+      url: https://pub.flutter-io.cn
+    version: ^1.0.0
   path_provider: ^2.1.3
 
 dev_dependencies:
   flutter_test:
     sdk: flutter
   flutter_lints: ^6.0.0
+  path_provider_platform_interface: ^2.1.2
+
+dependency_overrides:
+  image_picker_android:
+    hosted:
+      name: image_picker_android
+      url: https://pub.flutter-io.cn
+    version: any
+  image_picker_ios:
+    hosted:
+      name: image_picker_ios
+      url: https://pub.flutter-io.cn
+    version: any
+  image_picker_for_web:
+    hosted:
+      name: image_picker_for_web
+      url: https://pub.flutter-io.cn
+    version: any
+  image_picker_platform_interface:
+    hosted:
+      name: image_picker_platform_interface
+      url: https://pub.flutter-io.cn
+    version: any
+  image_picker_linux:
+    hosted:
+      name: image_picker_linux
+      url: https://pub.flutter-io.cn
+    version: any
+  image_picker_macos:
+    hosted:
+      name: image_picker_macos
+      url: https://pub.flutter-io.cn
+    version: any
+  image_picker_windows:
+    hosted:
+      name: image_picker_windows
+      url: https://pub.flutter-io.cn
+    version: any
+  file_selector_platform_interface:
+    hosted:
+      name: file_selector_platform_interface
+      url: https://pub.flutter-io.cn
+    version: any
+  file_selector_windows:
+    hosted:
+      name: file_selector_windows
+      url: https://pub.flutter-io.cn
+    version: any
+  file_selector_linux:
+    hosted:
+      name: file_selector_linux
+      url: https://pub.flutter-io.cn
+    version: any
+  file_selector_macos:
+    hosted:
+      name: file_selector_macos
+      url: https://pub.flutter-io.cn
+    version: any
+  cross_file:
+    hosted:
+      name: cross_file
+      url: https://pub.flutter-io.cn
+    version: any
+  plugin_platform_interface:
+    hosted:
+      name: plugin_platform_interface
+      url: https://pub.flutter-io.cn
+    version: any
+  mime:
+    hosted:
+      name: mime
+      url: https://pub.flutter-io.cn
+    version: any
+  web:
+    hosted:
+      name: web
+      url: https://pub.flutter-io.cn
+    version: any
+  flutter_plugin_android_lifecycle:
+    hosted:
+      name: flutter_plugin_android_lifecycle
+      url: https://pub.flutter-io.cn
+    version: any
 
 flutter:
   uses-material-design: true

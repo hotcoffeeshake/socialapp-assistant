@@ -20,6 +20,24 @@ class MessageStore {
     }
   }
 
+  Future<void> appendMany(String profileId, Iterable<Message> messages) async {
+    final items = messages.toList();
+    if (items.isEmpty) {
+      return;
+    }
+    final f = File(paths.messagesFile(profileId));
+    await f.parent.create(recursive: true);
+    final sink = f.openWrite(mode: FileMode.append);
+    try {
+      for (final message in items) {
+        sink.writeln(message.toJsonLine());
+      }
+    } finally {
+      await sink.flush();
+      await sink.close();
+    }
+  }
+
   Future<List<Message>> readAll(String profileId) async {
     final f = File(paths.messagesFile(profileId));
     if (!await f.exists()) {

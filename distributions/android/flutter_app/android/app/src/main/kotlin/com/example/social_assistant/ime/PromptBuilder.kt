@@ -6,6 +6,7 @@ object PromptBuilder {
         dossier: String,
         history: List<MessageEntry>,
         newContext: String,
+        selfProfile: SelfProfile? = null,
     ): List<Map<String, Any>> {
         val name = meta?.displayName ?: "对方"
         val stage = meta?.relationshipStage ?: "不明"
@@ -13,10 +14,26 @@ object PromptBuilder {
             val role = if (it.from == "them") name else "我"
             "$role: ${it.text}"
         }
+        val selfProfileBlock = if (selfProfile == null) {
+            ""
+        } else {
+            """
+            这是用户自己的表达画像，请优先贴合：
+            - 自我总结：${selfProfile.selfSummary}
+            - 语气特征：${selfProfile.toneTraits.joinToString("、").ifEmpty { "暂无" }}
+            - 避免模式：${selfProfile.avoidPatterns.joinToString("、").ifEmpty { "暂无" }}
+            """.trimIndent()
+        }
+        val dossierBlock = buildDossier(meta, dossier)
+        val strategyHint = meta?.suggestedStrategy?.takeIf { it.isNotBlank() } ?: "未指定"
         val system = """
             你是一个中文社交回复助手。用户在和"$name"（关系阶段：$stage）聊天。
-            关于对方的档案：
-            $dossier
+            $selfProfileBlock
+
+            关于对方的画像：
+            $dossierBlock
+
+            回复策略倾向：优先参考 "$strategyHint"。
 
             最近的聊天（已按时间顺序）：
             $historyStr
@@ -42,14 +59,28 @@ object PromptBuilder {
         dossier: String,
         history: List<MessageEntry>,
         userIntent: String,
+        selfProfile: SelfProfile? = null,
     ): List<Map<String, Any>> {
         val name = meta?.displayName ?: "对方"
         val historyStr = history.joinToString("\n") {
             val role = if (it.from == "them") name else "我"
             "$role: ${it.text}"
         }
+        val selfProfileBlock = if (selfProfile == null) {
+            ""
+        } else {
+            """
+            请保持用户原本的表达风格：
+            - 自我总结：${selfProfile.selfSummary}
+            - 语气特征：${selfProfile.toneTraits.joinToString("、").ifEmpty { "暂无" }}
+            - 避免模式：${selfProfile.avoidPatterns.joinToString("、").ifEmpty { "暂无" }}
+            """.trimIndent()
+        }
         val system = """
-            用户在和"$name"聊天。关于对方：$dossier
+            用户在和"$name"聊天。
+            $selfProfileBlock
+
+            关于对方：${buildDossier(meta, dossier)}
 
             最近对话：
             $historyStr
@@ -66,5 +97,31 @@ object PromptBuilder {
             mapOf("role" to "system", "content" to system),
             mapOf("role" to "user", "content" to "我想表达：$userIntent"),
         )
+    }
+
+    private fun buildDossier(meta: ProfileMeta?, dossier: String): String {
+        if (meta == null) {
+            return dossier.ifBlank { "暂无档案" }
+        }
+        val parts = mutableListOf<String>()
+        if (meta.personalityTags.isNotEmpty()) {
+            parts += "personality_tags: ${meta.personalityTags.joinToString("、")}"
+        }
+        if (meta.interestTags.isNotEmpty()) {
+            parts += "interest_tags: ${meta.interestTags.joinToString("、")}"
+        }
+        if (meta.commStyle.isNotBlank()) {
+            parts += "comm_style: ${meta.commStyle}"
+        }
+        if (meta.riskNotes.isNotBlank()) {
+            parts += "risk_notes: ${meta.riskNotes}"
+        }
+        if (meta.suggestedStrategy.isNotBlank()) {
+            parts += "suggested_strategy: ${meta.suggestedStrategy}"
+        }
+        if (parts.isEmpty()) {
+            return dossier.ifBlank { "暂无结构化画像" }
+        }
+        return parts.joinToString("\n")
     }
 }

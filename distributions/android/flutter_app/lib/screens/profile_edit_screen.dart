@@ -4,6 +4,14 @@ import '../models/profile.dart';
 import '../storage/paths.dart';
 import '../storage/profile_store.dart';
 
+const relationshipStages = [
+  '刚认识',
+  '暧昧期',
+  '在一起',
+  '老朋友',
+  '其他',
+];
+
 class ProfileEditScreen extends StatefulWidget {
   const ProfileEditScreen({super.key, this.existing});
 
@@ -15,44 +23,50 @@ class ProfileEditScreen extends StatefulWidget {
 
 class _ProfileEditScreenState extends State<ProfileEditScreen> {
   late TextEditingController _name;
-  late TextEditingController _stage;
+  String? _stage;
 
   @override
   void initState() {
     super.initState();
     _name = TextEditingController(text: widget.existing?.displayName ?? '');
-    _stage = TextEditingController(
-      text: widget.existing?.relationshipStage ?? '',
-    );
+    final initialStage = widget.existing?.relationshipStage?.trim();
+    _stage = relationshipStages.contains(initialStage) ? initialStage : '其他';
   }
 
   @override
   void dispose() {
     _name.dispose();
-    _stage.dispose();
     super.dispose();
   }
 
   Future<void> _save() async {
+    final name = _name.text.trim();
+    if (name.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('请输入称呼')),
+      );
+      return;
+    }
     final paths = await SharedPaths.resolve();
     final store = ProfileStore(paths: paths);
     if (widget.existing == null) {
       await store.create(
-        displayName: _name.text.trim(),
-        relationshipStage: _stage.text.trim(),
+        displayName: name,
+        relationshipStage: _stage,
       );
     } else {
       await store.update(
         widget.existing!.copyWith(
-          displayName: _name.text.trim(),
-          relationshipStage: _stage.text.trim(),
+          displayName: name,
+          relationshipStage: _stage,
           lastActiveAt: DateTime.now().toUtc(),
         ),
       );
     }
-    if (mounted) {
-      Navigator.pop(context);
+    if (!mounted) {
+      return;
     }
+    Navigator.pop(context, true);
   }
 
   @override
@@ -63,23 +77,28 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
             TextButton(onPressed: _save, child: const Text('保存')),
           ],
         ),
-        body: Padding(
+        body: ListView(
           padding: const EdgeInsets.all(16),
-          child: Column(
-            children: [
-              TextField(
-                controller: _name,
-                decoration: const InputDecoration(labelText: '称呼 *'),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: _stage,
-                decoration: const InputDecoration(
-                  labelText: '关系阶段（可选，如"暧昧期"）',
-                ),
-              ),
-            ],
-          ),
+          children: [
+            TextField(
+              controller: _name,
+              decoration: const InputDecoration(labelText: '称呼 *'),
+            ),
+            const SizedBox(height: 12),
+            DropdownButtonFormField<String>(
+              value: _stage,
+              decoration: const InputDecoration(labelText: '关系阶段'),
+              items: relationshipStages
+                  .map(
+                    (item) => DropdownMenuItem(
+                      value: item,
+                      child: Text(item),
+                    ),
+                  )
+                  .toList(),
+              onChanged: (value) => setState(() => _stage = value ?? '其他'),
+            ),
+          ],
         ),
       );
 }

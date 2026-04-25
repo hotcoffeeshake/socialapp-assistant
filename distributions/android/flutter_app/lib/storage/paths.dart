@@ -15,8 +15,11 @@ class SharedPaths {
   String messagesFile(String id) => '${profileDir(id)}/messages.jsonl';
   String metaFile(String id) => '${profileDir(id)}/meta.json';
   String dossierFile(String id) => '${profileDir(id)}/dossier.md';
+  String feedbackFile(String id) => '${profileDir(id)}/feedback.jsonl';
   String get currentProfileFile => '$root/current_profile_id';
   String get recentProfilesFile => '$root/recent_profile_ids';
+  String get settingsFile => '$root/settings.json';
+  String get selfProfileFile => '$root/self_profile.json';
   String get latestContextDir => '$root/latest_context';
   String get candidatesFile => '$latestContextDir/candidates.json';
 }

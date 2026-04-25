@@ -87,8 +87,9 @@ class SocialImeService : InputMethodService() {
         v.setLoading()
         val meta = store.profileMeta(pid)
         val dossier = store.dossier(pid)
+        val selfProfile = store.selfProfile()
         val history = store.recentMessages(pid, limit = 20)
-        val messages = PromptBuilder.build(meta, dossier, history, newCtx)
+        val messages = PromptBuilder.build(meta, dossier, history, newCtx, selfProfile)
 
         thread {
             val res = LlmClient(settings.url, settings.apiKey, settings.model).generate(messages)
@@ -134,8 +135,9 @@ class SocialImeService : InputMethodService() {
         v.setLoading()
         val meta = store.profileMeta(pid)
         val dossier = store.dossier(pid)
+        val selfProfile = store.selfProfile()
         val history = store.recentMessages(pid, limit = 20)
-        val messages = PromptBuilder.buildPolish(meta, dossier, history, intent)
+        val messages = PromptBuilder.buildPolish(meta, dossier, history, intent, selfProfile)
         thread {
             val res = LlmClient(settings.url, settings.apiKey, settings.model).generate(messages)
             view?.post {

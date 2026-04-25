@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../storage/paths.dart';
 import '../storage/settings_store.dart';
+import 'self_profile_screen.dart';
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
@@ -49,9 +50,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
         model: _model.text.trim(),
       ),
     );
-    if (mounted) {
-      Navigator.pop(context);
+    if (!mounted) {
+      return;
     }
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('设置已保存')),
+    );
   }
 
   @override
@@ -62,28 +66,41 @@ class _SettingsScreenState extends State<SettingsScreen> {
             TextButton(onPressed: _save, child: const Text('保存')),
           ],
         ),
-        body: Padding(
+        body: ListView(
           padding: const EdgeInsets.all(16),
-          child: Column(
-            children: [
-              TextField(
-                controller: _url,
-                decoration: const InputDecoration(labelText: 'LLM API URL'),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: _key,
-                decoration: const InputDecoration(
-                  labelText: 'API Key (可留空，走 guest 模式)',
+          children: [
+            Card(
+              child: ListTile(
+                leading: const Icon(Icons.person_outline),
+                title: const Text('编辑我的画像'),
+                subtitle: const Text('上传自己的截图和简介，让候选回复更像你'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => const SelfProfileScreen(),
+                  ),
                 ),
               ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: _model,
-                decoration: const InputDecoration(labelText: 'Model'),
+            ),
+            const SizedBox(height: 16),
+            TextField(
+              controller: _url,
+              decoration: const InputDecoration(labelText: 'LLM API URL'),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _key,
+              decoration: const InputDecoration(
+                labelText: 'API Key（可留空，走 guest 模式）',
               ),
-            ],
-          ),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _model,
+              decoration: const InputDecoration(labelText: 'Model'),
+            ),
+          ],
         ),
       );
 }

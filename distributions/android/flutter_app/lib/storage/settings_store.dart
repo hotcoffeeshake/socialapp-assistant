@@ -33,10 +33,8 @@ class SettingsStore {
 
   final SharedPaths paths;
 
-  String get _settingsFile => '${paths.root}/settings.json';
-
   Future<LlmSettings> read() async {
-    final file = File(_settingsFile);
+    final file = File(paths.settingsFile);
     if (!await file.exists()) {
       return const LlmSettings(
         url: 'https://love-train.vercel.app/api/chat',
@@ -50,7 +48,7 @@ class SettingsStore {
   }
 
   Future<void> write(LlmSettings settings) async {
-    final file = File(_settingsFile);
+    final file = File(paths.settingsFile);
     await file.parent.create(recursive: true);
     await file.writeAsString(jsonEncode(settings.toJson()));
   }

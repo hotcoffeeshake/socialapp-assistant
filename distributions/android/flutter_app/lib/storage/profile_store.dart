@@ -57,12 +57,58 @@ class ProfileStore {
         }
       }
     }
+    out.sort((a, b) => b.lastActiveAt.compareTo(a.lastActiveAt));
     return out;
   }
 
   Future<void> update(Profile p) async {
     final f = File(paths.metaFile(p.id));
+    await f.parent.create(recursive: true);
     await f.writeAsString(jsonEncode(p.toJson()));
+  }
+
+  Future<void> updateDossier(
+    String id, {
+    List<String>? personalityTags,
+    List<String>? interestTags,
+    String? commStyle,
+    String? riskNotes,
+    String? suggestedStrategy,
+  }) async {
+    final profile = await _requireProfile(id);
+    await update(
+      profile.copyWith(
+        personalityTags: personalityTags,
+        interestTags: interestTags,
+        commStyle: commStyle,
+        riskNotes: riskNotes,
+        suggestedStrategy: suggestedStrategy,
+        lastActiveAt: DateTime.now().toUtc(),
+      ),
+    );
+  }
+
+  Future<void> updateIcebreakers(
+    String id,
+    List<Icebreaker> icebreakers,
+  ) async {
+    final profile = await _requireProfile(id);
+    await update(
+      profile.copyWith(
+        icebreakers: icebreakers,
+        lastActiveAt: DateTime.now().toUtc(),
+      ),
+    );
+  }
+
+  Future<void> renameProfile(String id, String newDisplayName) async {
+    final profile = await _requireProfile(id);
+    await update(
+      profile.copyWith(
+        displayName: newDisplayName,
+        lastActiveAt: DateTime.now().toUtc(),
+      ),
+    );
   }
 
   Future<void> delete(String id) async {
@@ -78,5 +124,13 @@ class ProfileStore {
         .toLowerCase();
     final stamp = ts.millisecondsSinceEpoch.toRadixString(36);
     return '${slug}_$stamp';
+  }
+
+  Future<Profile> _requireProfile(String id) async {
+    final profile = await get(id);
+    if (profile == null) {
+      throw StateError('Profile not found: $id');
+    }
+    return profile;
   }
 }
