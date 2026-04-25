@@ -22,9 +22,9 @@ class LlmSettings {
 
   factory LlmSettings.fromJson(Map<String, dynamic> json) => LlmSettings(
         url: json['llm_url'] as String? ??
-            'https://love-train.vercel.app/api/chat',
+            'https://www.xenodia.xyz/v1/chat/completions',
         apiKey: json['llm_key'] as String? ?? '',
-        model: json['llm_model'] as String? ?? 'claude-haiku-4-5-20251001',
+        model: json['llm_model'] as String? ?? 'gpt-5.4',
       );
 }
 
@@ -37,9 +37,9 @@ class SettingsStore {
     final file = File(paths.settingsFile);
     if (!await file.exists()) {
       return const LlmSettings(
-        url: 'https://love-train.vercel.app/api/chat',
+        url: 'https://www.xenodia.xyz/v1/chat/completions',
         apiKey: '',
-        model: 'claude-haiku-4-5-20251001',
+        model: 'gpt-5.4',
       );
     }
     return LlmSettings.fromJson(

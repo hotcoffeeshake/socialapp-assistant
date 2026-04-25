@@ -37,6 +37,9 @@ class Profile {
   final String riskNotes;
   final String suggestedStrategy;
   final List<Icebreaker> icebreakers;
+  final String interactionGuide;
+  final String latestReview;
+  final DateTime? reviewedAt;
 
   const Profile({
     required this.id,
@@ -51,6 +54,9 @@ class Profile {
     this.riskNotes = '',
     this.suggestedStrategy = '',
     this.icebreakers = const [],
+    this.interactionGuide = '',
+    this.latestReview = '',
+    this.reviewedAt,
   });
 
   Map<String, dynamic> toJson() => {
@@ -66,6 +72,9 @@ class Profile {
         'risk_notes': riskNotes,
         'suggested_strategy': suggestedStrategy,
         'icebreakers': icebreakers.map((item) => item.toJson()).toList(),
+        'interaction_guide': interactionGuide,
+        'latest_review': latestReview,
+        'reviewed_at': reviewedAt?.toIso8601String(),
       };
 
   factory Profile.fromJson(Map<String, dynamic> j) {
@@ -86,6 +95,9 @@ class Profile {
       riskNotes: _nullableString(j['risk_notes']) ?? '',
       suggestedStrategy: _nullableString(j['suggested_strategy']) ?? '',
       icebreakers: _icebreakerList(j['icebreakers']),
+      interactionGuide: _nullableString(j['interaction_guide']) ?? '',
+      latestReview: _nullableString(j['latest_review']) ?? '',
+      reviewedAt: _parseDateTime(j['reviewed_at']),
     );
   }
 
@@ -100,6 +112,9 @@ class Profile {
     String? riskNotes,
     String? suggestedStrategy,
     List<Icebreaker>? icebreakers,
+    String? interactionGuide,
+    String? latestReview,
+    DateTime? reviewedAt,
   }) {
     return Profile(
       id: id,
@@ -114,6 +129,9 @@ class Profile {
       riskNotes: riskNotes ?? this.riskNotes,
       suggestedStrategy: suggestedStrategy ?? this.suggestedStrategy,
       icebreakers: icebreakers ?? this.icebreakers,
+      interactionGuide: interactionGuide ?? this.interactionGuide,
+      latestReview: latestReview ?? this.latestReview,
+      reviewedAt: reviewedAt ?? this.reviewedAt,
     );
   }
 

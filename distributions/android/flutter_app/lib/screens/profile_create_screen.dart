@@ -7,6 +7,7 @@ import 'package:image_picker/image_picker.dart';
 import '../api/llm_client.dart';
 import '../models/message.dart';
 import '../models/profile.dart';
+import '../prompts.dart';
 import '../storage/message_store.dart';
 import '../storage/paths.dart';
 import '../storage/profile_store.dart';
@@ -45,7 +46,11 @@ class _ProfileCreateScreenState extends State<ProfileCreateScreen>
   }
 
   Future<void> _pickImages() async {
-    final picked = await _picker.pickMultiImage();
+    final picked = await _picker.pickMultiImage(
+      maxWidth: 1280,
+      maxHeight: 1280,
+      imageQuality: 75,
+    );
     if (picked.isEmpty) {
       return;
     }
@@ -91,7 +96,7 @@ class _ProfileCreateScreenState extends State<ProfileCreateScreen>
         {
           'type': 'text',
           'text': '''
-请根据聊天截图和文本，完成对“聊天对象”的结构化建档，并一次性返回 transcript、dossier 和 3 条破冰话术。
+请根据聊天截图和文本，完成对"聊天对象"的结构化建档，并一次性返回多个字段。
 只返回 JSON，不要额外解释。
 
 输出格式：
@@ -110,7 +115,9 @@ class _ProfileCreateScreenState extends State<ProfileCreateScreen>
     {"draft":"...","reason":"...","style":"细节好奇型"},
     {"draft":"...","reason":"...","style":"幽默调侃型"},
     {"draft":"...","reason":"...","style":"共鸣陈述型"}
-  ]
+  ],
+  "interaction_guide": "如何与她互动的具体行为指引，120-200 字，直接写'你应该...''你不要...'",
+  "review": "若 transcript 长度 < 6 条则填空字符串；≥ 6 条则填一段聊天复盘：当前权力动态/谁在追/失误诊断/温度趋势/下一步建议，120-250 字。"
 }
 
 规则：
@@ -119,6 +126,8 @@ class _ProfileCreateScreenState extends State<ProfileCreateScreen>
 3. comm_style 要是后续生成回复时能直接参考的一句话。
 4. risk_notes 说明聊天推进时要避免的误区。
 5. 破冰话术固定 3 条，12-35 字，不油腻，不审讯，不越界。
+6. interaction_guide 要给具体行为，不要空话。
+7. review 字段：当 transcript 短（< 6 条）时填空串 ""，避免无依据扩写；只有真正有聊天历史时才输出复盘。
 
 对象名字：$name
 关系阶段：$_relationshipStage
@@ -135,7 +144,8 @@ ${pastedText.isEmpty ? '（无）' : pastedText}
       }
 
       final result = await llmClient.chat(
-        systemPrompt: '你是中文社交画像助手，擅长从聊天内容中提炼可执行的对方画像并生成低压力破冰话术。',
+        systemPrompt:
+            '${PromptCatalog.globalPrompt}\n\n${PromptCatalog.moduleProfilePrompt}\n\n# 当前任务：建档\n\n基于上面的"主页侧写与破冰"模块要求，对用户上传的聊天截图/文本完成结构化档案 + 3 条破冰话术。注意 3 条破冰必须分别采用「细节好奇型 / 幽默调侃型 / 共鸣陈述型」三种风格。',
         userMessages: [
           {'role': 'user', 'content': content},
         ],
@@ -146,6 +156,7 @@ ${pastedText.isEmpty ? '（无）' : pastedText}
         relationshipStage: _relationshipStage,
       );
       final dossier = _mapValue(result['dossier']);
+      final guide = (result['interaction_guide'] ?? '').toString().trim();
       await profileStore.updateDossier(
         profile.id,
         personalityTags: _stringList(dossier['personality_tags']),
@@ -153,6 +164,7 @@ ${pastedText.isEmpty ? '（无）' : pastedText}
         commStyle: (dossier['comm_style'] ?? '').toString(),
         riskNotes: (dossier['risk_notes'] ?? '').toString(),
         suggestedStrategy: (dossier['suggested_strategy'] ?? '').toString(),
+        interactionGuide: guide,
       );
       await profileStore.updateIcebreakers(
         profile.id,
@@ -163,6 +175,10 @@ ${pastedText.isEmpty ? '（无）' : pastedText}
         _messagesFrom(result['transcript'],
             usedScreenshots: _images.isNotEmpty),
       );
+      final review = (result['review'] ?? '').toString().trim();
+      if (review.isNotEmpty) {
+        await profileStore.updateReview(profile.id, review);
+      }
       if (!mounted) {
         return;
       }
@@ -319,9 +335,8 @@ ${pastedText.isEmpty ? '（无）' : pastedText}
 
   Future<String> _toDataUrl(LlmClient client, XFile file) async {
     final bytes = await client.imageToBytes(File(file.path));
-    final ext = file.name.toLowerCase();
-    final mime = ext.endsWith('.png') ? 'image/png' : 'image/jpeg';
-    return 'data:$mime;base64,${base64Encode(bytes)}';
+    // image_picker(maxWidth/Height/imageQuality) 已压缩为 JPEG
+    return 'data:image/jpeg;base64,${base64Encode(bytes)}';
   }
 }
 

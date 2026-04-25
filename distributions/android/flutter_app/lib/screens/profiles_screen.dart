@@ -7,6 +7,7 @@ import 'package:image_picker/image_picker.dart';
 
 import '../api/llm_client.dart';
 import '../models/profile.dart';
+import '../prompts.dart';
 import '../storage/paths.dart';
 import '../storage/profile_store.dart';
 import '../storage/settings_store.dart';
@@ -208,7 +209,7 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
         {
           'type': 'text',
           'text': '''
-请基于当前档案和新增截图，输出合并后的新 dossier。
+请基于当前档案和新增截图，输出合并后的新 dossier 和更新后的互动指引。
 只返回 JSON：
 {
   "dossier": {
@@ -217,13 +218,17 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
     "comm_style": "...",
     "risk_notes": "...",
     "suggested_strategy": "reflective_probe|playful_light|concise_direct|gentle_supportive"
-  }
+  },
+  "interaction_guide": "如何与她互动的具体行为指引，120-200 字，结合新截图带来的新线索"
 }
+
+合并原则：保留稳定事实，新线索叠加进去；不要无依据扩写；矛盾时以新截图为准。
 
 对象名字：${profile.displayName}
 关系阶段：${profile.relationshipStage ?? '未填写'}
 当前 dossier：
 $dossierJson
+当前互动指引：${profile.interactionGuide.isEmpty ? '（无）' : profile.interactionGuide}
 ''',
         },
       ];
@@ -234,12 +239,14 @@ $dossierJson
         });
       }
       final result = await client.chat(
-        systemPrompt: '你是中文社交画像更新助手，需要把新截图线索合并进已有 dossier，保留稳定事实，避免无依据扩写。',
+        systemPrompt:
+            '${PromptCatalog.globalPrompt}\n\n${PromptCatalog.moduleProfilePrompt}\n\n# 当前任务：基于新截图增量更新档案\n\n保留稳定事实，把新线索合并进 dossier 和 interaction_guide。',
         userMessages: [
           {'role': 'user', 'content': content},
         ],
       );
       final dossier = _mapValue(result['dossier']);
+      final guide = (result['interaction_guide'] ?? '').toString().trim();
       await _store.updateDossier(
         profile.id,
         personalityTags: _stringList(dossier['personality_tags']),
@@ -247,6 +254,7 @@ $dossierJson
         commStyle: (dossier['comm_style'] ?? '').toString(),
         riskNotes: (dossier['risk_notes'] ?? '').toString(),
         suggestedStrategy: (dossier['suggested_strategy'] ?? '').toString(),
+        interactionGuide: guide.isEmpty ? null : guide,
       );
       await _reload();
       if (!mounted) {
@@ -543,6 +551,61 @@ class _ProfileCard extends StatelessWidget {
                     style: const TextStyle(color: C.text2, height: 1.5),
                   ),
                 ],
+                if (profile.interactionGuide.isNotEmpty) ...[
+                  const SizedBox(height: 10),
+                  Container(
+                    padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+                    decoration: BoxDecoration(
+                      color: C.gold.withOpacity(0.08),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: C.gold.withOpacity(0.2)),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          '互动指引',
+                          style: TextStyle(
+                            color: C.gold,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          profile.interactionGuide,
+                          maxLines: 4,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: C.text2,
+                            height: 1.45,
+                            fontSize: 12,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+                if (profile.latestReview.isNotEmpty) ...[
+                  const SizedBox(height: 8),
+                  GestureDetector(
+                    onTap: () => _showReviewDialog(context, profile),
+                    child: Row(
+                      children: [
+                        Icon(Icons.history_edu, size: 14, color: C.rose),
+                        const SizedBox(width: 4),
+                        Text(
+                          '查看最近复盘',
+                          style: TextStyle(
+                            color: C.rose,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
                 if (profile.icebreakers.isNotEmpty) ...[
                   const SizedBox(height: 14),
                   SizedBox(
@@ -583,6 +646,29 @@ class _ProfileCard extends StatelessWidget {
           ),
         ),
       );
+}
+
+Future<void> _showReviewDialog(BuildContext context, Profile profile) async {
+  await showDialog<void>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      title: Text('${profile.displayName} · 最近复盘'),
+      content: SingleChildScrollView(
+        child: Text(
+          profile.latestReview.isEmpty
+              ? '尚无复盘内容。'
+              : profile.latestReview,
+          style: const TextStyle(height: 1.55),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(ctx),
+          child: const Text('关闭'),
+        ),
+      ],
+    ),
+  );
 }
 
 Map<String, dynamic> _mapValue(dynamic raw) {

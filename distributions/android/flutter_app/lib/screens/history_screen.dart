@@ -1,11 +1,14 @@
 import 'package:flutter/material.dart';
 
+import '../api/llm_client.dart';
 import '../models/message.dart';
 import '../models/profile.dart';
+import '../prompts.dart';
 import '../storage/feedback_store.dart';
 import '../storage/message_store.dart';
 import '../storage/paths.dart';
 import '../storage/profile_store.dart';
+import '../storage/settings_store.dart';
 import '../theme.dart';
 
 class HistoryScreen extends StatefulWidget {
@@ -116,7 +119,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
       );
 }
 
-class _HistoryDetailScreen extends StatelessWidget {
+class _HistoryDetailScreen extends StatefulWidget {
   const _HistoryDetailScreen({
     required this.group,
     required this.paths,
@@ -126,10 +129,100 @@ class _HistoryDetailScreen extends StatelessWidget {
   final SharedPaths paths;
 
   @override
+  State<_HistoryDetailScreen> createState() => _HistoryDetailScreenState();
+}
+
+class _HistoryDetailScreenState extends State<_HistoryDetailScreen> {
+  bool _reviewing = false;
+
+  _HistoryGroup get group => widget.group;
+  SharedPaths get paths => widget.paths;
+
+  Future<void> _runReview() async {
+    if (_reviewing) {
+      return;
+    }
+    setState(() => _reviewing = true);
+    final settingsStore = SettingsStore(paths: paths);
+    final llmClient = LlmClient(settingsStore: settingsStore);
+    final profileStore = ProfileStore(paths: paths);
+    try {
+      final transcript = group.messages
+          .map((m) {
+            final speaker =
+                m.from == MessageSender.me ? '我' : group.profile.displayName;
+            return '$speaker: ${m.text}';
+          })
+          .join('\n');
+      final result = await llmClient.chat(
+        systemPrompt:
+            '${PromptCatalog.globalPrompt}\n\n${PromptCatalog.moduleReviewPrompt}\n\n# 当前任务：聊天复盘\n\n用户给你这段聊天记录，按"权力动态 / 失误诊断 / 修正方案"框架做客观分析。',
+        userMessages: [
+          {
+            'role': 'user',
+            'content':
+                '[目标: ${group.profile.displayName}]（关系阶段：${group.profile.relationshipStage ?? '未填写'}）\n\n聊天记录（共 ${group.messages.length} 条，按时间顺序）：\n$transcript\n\n请按下面的 JSON 返回（不要其他文字、不要代码块）：\n{"review":"完整的复盘文字，200-400 字，按权力动态/失误诊断/修正方案三段写"}',
+          },
+        ],
+      );
+      final review = (result['review'] ?? '').toString().trim();
+      if (review.isEmpty) {
+        throw Exception('LLM 返回为空');
+      }
+      await profileStore.updateReview(group.profile.id, review);
+      if (!mounted) {
+        return;
+      }
+      await showDialog<void>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Text('${group.profile.displayName} · 复盘'),
+          content: SingleChildScrollView(
+            child: Text(review, style: const TextStyle(height: 1.55)),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('知道了'),
+            ),
+          ],
+        ),
+      );
+    } catch (error) {
+      if (!mounted) {
+        return;
+      }
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('复盘失败: $error')),
+      );
+    } finally {
+      llmClient.dispose();
+      if (mounted) {
+        setState(() => _reviewing = false);
+      }
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
     final feedbackStore = FeedbackStore(paths: paths);
     return Scaffold(
-      appBar: AppBar(title: Text(group.profile.displayName)),
+      appBar: AppBar(
+        title: Text(group.profile.displayName),
+        actions: [
+          IconButton(
+            tooltip: '复盘这段',
+            onPressed: _reviewing ? null : _runReview,
+            icon: _reviewing
+                ? const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.history_edu),
+          ),
+        ],
+      ),
       body: ListView.separated(
         padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
         itemCount: group.messages.length,

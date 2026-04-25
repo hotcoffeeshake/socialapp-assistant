@@ -18,6 +18,7 @@ class KeyboardView(context: Context) : LinearLayout(context) {
     var onRefresh: (() -> Unit)? = null
     var onPolish: ((String) -> Unit)? = null
     var onProfileSwitch: ((String) -> Unit)? = null
+    var onKeyboardSwitch: (() -> Unit)? = null
 
     init {
         orientation = VERTICAL
@@ -41,6 +42,20 @@ class KeyboardView(context: Context) : LinearLayout(context) {
         )
         recentChipsRow = LinearLayout(context).apply { orientation = HORIZONTAL }
         topContainer.addView(recentChipsRow, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+        // 右上角：切到系统其他键盘（豆包/搜狗）打字
+        val switchBtn = TextView(context).apply {
+            text = "⌨️ 切键盘"
+            setTextColor(Color.parseColor("#FF9FC4"))
+            setBackgroundColor(Color.parseColor("#2A2A2A"))
+            setPadding(20, 10, 20, 10)
+            textSize = 13f
+            isClickable = true
+            setOnClickListener { onKeyboardSwitch?.invoke() }
+        }
+        topContainer.addView(
+            switchBtn,
+            LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT),
+        )
         addView(topContainer, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
 
         cardHost = LinearLayout(context).apply {

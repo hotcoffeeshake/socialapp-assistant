@@ -1,8 +1,10 @@
 package com.example.social_assistant.ime
 
+import android.content.Context
 import android.inputmethodservice.InputMethodService
 import android.view.View
 import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputMethodManager
 import kotlin.concurrent.thread
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -26,6 +28,10 @@ class SocialImeService : InputMethodService() {
             store.setCurrentProfileId(id)
             store.pushRecentProfile(id)
             refreshOnOpen()
+        }
+        v.onKeyboardSwitch = {
+            (getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager)
+                ?.showInputMethodPicker()
         }
         view = v
         return v
@@ -61,6 +67,19 @@ class SocialImeService : InputMethodService() {
         if (newCtx == null) {
             if (lastCards.isNotEmpty()) {
                 v.setCardsClickable(lastCards.map { it.strategy to it.text })
+                return
+            }
+            // 没有剪贴板内容、也没有上一轮候选时，
+            // 如果还没聊过（messages 为空），就把建档时生成的 3 条破冰话术作为初始候选。
+            val history = store.recentMessages(pid, limit = 1)
+            val icebreakers = meta?.icebreakers.orEmpty()
+            if (history.isEmpty() && icebreakers.isNotEmpty()) {
+                val cards = icebreakers.map {
+                    val label = it.style.ifBlank { "破冰" }
+                    Candidate(strategy = label, text = it.draft)
+                }
+                lastCards = cards
+                v.setCardsClickable(cards.map { it.strategy to it.text })
             } else {
                 v.setEmpty("复制对方消息后切回键盘即可")
             }

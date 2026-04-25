@@ -10,7 +10,7 @@ class LlmClient {
   LlmClient({
     required this.settingsStore,
     http.Client? httpClient,
-    this.timeout = const Duration(seconds: 25),
+    this.timeout = const Duration(seconds: 90),
   }) : _httpClient = httpClient ?? http.Client();
 
   final SettingsStore settingsStore;

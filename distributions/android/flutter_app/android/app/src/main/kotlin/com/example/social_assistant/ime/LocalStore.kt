@@ -43,7 +43,11 @@ data class LlmSettings(
 )
 
 class LocalStore(context: Context) {
-    private val root: File = File(context.filesDir, "social_shared")
+    // Flutter path_provider.getApplicationDocumentsDirectory() 在 Android 上是
+    // <dataDir>/app_flutter（注意：是 dataDir 不是 filesDir，filesDir 是 dataDir 的子目录）。
+    // 用 filesDir.parentFile 兼容老 API。
+    private val root: File =
+        File(context.filesDir.parentFile, "app_flutter/social_shared")
 
     fun currentProfileId(): String? {
         val f = File(root, "current_profile_id")
@@ -152,16 +156,16 @@ class LocalStore(context: Context) {
         val f = File(root, "settings.json")
         if (!f.exists()) {
             return LlmSettings(
-                url = "https://love-train.vercel.app/api/chat",
+                url = "https://www.xenodia.xyz/v1/chat/completions",
                 apiKey = "",
-                model = "claude-haiku-4-5-20251001",
+                model = "gpt-5.4",
             )
         }
         val j = JSONObject(f.readText())
         return LlmSettings(
-            url = j.optString("llm_url", "https://love-train.vercel.app/api/chat"),
+            url = j.optString("llm_url", "https://www.xenodia.xyz/v1/chat/completions"),
             apiKey = j.optString("llm_key", ""),
-            model = j.optString("llm_model", "claude-haiku-4-5-20251001"),
+            model = j.optString("llm_model", "gpt-5.4"),
         )
     }
 

@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../api/llm_client.dart';
+import '../prompts.dart';
 import '../storage/paths.dart';
 import '../storage/settings_store.dart';
 import '../theme.dart';
@@ -62,7 +63,11 @@ class _SelfProfileScreenState extends State<SelfProfileScreen> {
   }
 
   Future<void> _pickImages() async {
-    final picked = await _picker.pickMultiImage();
+    final picked = await _picker.pickMultiImage(
+      maxWidth: 1280,
+      maxHeight: 1280,
+      imageQuality: 75,
+    );
     if (picked.isEmpty) {
       return;
     }
@@ -118,7 +123,8 @@ ${_introController.text.trim().isEmpty ? '（未填写）' : _introController.te
         });
       }
       final result = await client.chat(
-        systemPrompt: '你是中文表达风格分析助手，负责从截图与文本中提炼用户自己的语言风格约束。',
+        systemPrompt:
+            '${PromptCatalog.globalPrompt}\n\n# 当前任务：用户本人画像提炼\n\n负责从截图与文本中提炼用户自己的语言风格约束，输出后续会注入到所有回复生成的 system prompt，让 AI 候选回复"像用户说的话"。',
         userMessages: [
           {'role': 'user', 'content': content},
         ],
@@ -333,9 +339,8 @@ ${_introController.text.trim().isEmpty ? '（未填写）' : _introController.te
 
   Future<String> _toDataUrl(XFile file) async {
     final bytes = await _client!.imageToBytes(File(file.path));
-    final ext = file.name.toLowerCase();
-    final mime = ext.endsWith('.png') ? 'image/png' : 'image/jpeg';
-    return 'data:$mime;base64,${base64Encode(bytes)}';
+    // image_picker(maxWidth/Height/imageQuality) 已压缩为 JPEG
+    return 'data:image/jpeg;base64,${base64Encode(bytes)}';
   }
 }
 

@@ -74,6 +74,7 @@ class ProfileStore {
     String? commStyle,
     String? riskNotes,
     String? suggestedStrategy,
+    String? interactionGuide,
   }) async {
     final profile = await _requireProfile(id);
     await update(
@@ -83,7 +84,24 @@ class ProfileStore {
         commStyle: commStyle,
         riskNotes: riskNotes,
         suggestedStrategy: suggestedStrategy,
+        interactionGuide: interactionGuide,
         lastActiveAt: DateTime.now().toUtc(),
+      ),
+    );
+  }
+
+  Future<void> updateReview(
+    String id,
+    String review, {
+    DateTime? reviewedAt,
+  }) async {
+    final profile = await _requireProfile(id);
+    final ts = reviewedAt ?? DateTime.now().toUtc();
+    await update(
+      profile.copyWith(
+        latestReview: review,
+        reviewedAt: ts,
+        lastActiveAt: ts,
       ),
     );
   }

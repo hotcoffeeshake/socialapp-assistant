@@ -52,3 +52,14 @@ distributions/**/data/*.db
 distributions/**/data/*.sqlite
 distributions/**/src/social_assistant.egg-info/
 distributions/**/__pycache__/
+
+# ---- Local-only scratch / per-machine config ----
+.claude/
+.harness/
+_archive/
+downloads/
+notes/
+remotion_demo/
+scratch/
+个人网站/
+*.command
